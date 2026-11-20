@@ -89,7 +89,7 @@ Text Domain: editorial-wp-style
     box-shadow var(--motion-duration-slow) var(--motion-ease-standard),
     border-color var(--motion-duration-slow) var(--motion-ease-standard),
     filter var(--motion-duration-slow) var(--motion-ease-standard);
-  will-change: transform, box-shadow, filter;
+  will-change: transform, box-shadow;
 }
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .lift-hover::before {
   content: "";
