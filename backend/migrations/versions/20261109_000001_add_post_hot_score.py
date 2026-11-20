@@ -3,9 +3,13 @@
 为 posts 表新增 hot_score 物化列（综合热度），避免热榜接口每次请求对
 PostViewHistory / comments 做全表聚合。
 
-热度公式：hot_score = views + likes_count * 5 + 有效评论数(active=1) * 3。
+热度公式：hot_score = views + likes_count * 5 + 有效评论数(active 为真) * 3。
 该列由写入事件增量维护（视图自增 / 点赞 toggle / 评论审核）并支持周期重算，
 详见 backend/services/hot_score.py。
+
+注意：回填 SQL 用 `active IS TRUE` 而非 `active = 1`——SQLite 把 boolean 当整数
+所以两种写法都能跑，但 PostgreSQL 的 boolean 列 `= 1` 会报
+"operator does not exist: boolean = integer" 导致迁移整体回滚（生产事故根因）。
 
 Revision ID: 20261109_000001
 Revises: 20260927_000002
@@ -55,7 +59,7 @@ def upgrade() -> None:
                 + (
                     SELECT COUNT(*)
                     FROM comments
-                    WHERE comments.post_id = posts.id AND comments.active = 1
+                    WHERE comments.post_id = posts.id AND comments.active IS TRUE
                 ) * 3
             """
         )
