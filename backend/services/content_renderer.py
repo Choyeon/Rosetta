@@ -101,7 +101,7 @@ async def render_excerpt(
         result = await apply_filters(
             hook_name, result, post=post, language=language, context=context
         )
-    return result if isinstance(excerpt, str) else excerpt
+    return result if isinstance(result, str) else excerpt
 
 
 async def notify_rendered(

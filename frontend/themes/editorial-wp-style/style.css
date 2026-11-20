@@ -4,7 +4,7 @@ Theme URI: https://rosetta.dev/themes/editorial-wp-style
 Author: Rosetta Themes
 Author URI: https://rosetta.dev
 Description: Classic Editorial magazine layout for Rosetta. Full customizer support.
-Version: 1.2.0
+Version: 1.3.0
 Requires Rosetta: >=1.0.0
 Tags: color:sky, layout:magazine, custom-header, customizer
 Text Domain: editorial-wp-style
@@ -27,34 +27,16 @@ Text Domain: editorial-wp-style
 /* ========================================================================
    Editorial Magazine 装饰层（2026-09 主题解耦架构：自 main.css 完整下沉）
    ------------------------------------------------------------------------
-   渐变玻璃卡 .card-surface / 彗星发光描边 .glow-ring / 抬升 .lift-hover /
-   Hero 渐变底 .hero-gradient / 渐变文字 .gradient-text + 卡片 tokens。
+   实底描边卡 .card-surface / 聚焦描边 .glow-ring / 抬升 .lift-hover /
+   Hero 渐变底 .hero-gradient / 静态渐变文字 .gradient-text + 卡片 tokens。
    作用域 = 本主题激活 + 前台(frontend)或认证页(public-auth)布局；
    Admin 永不命中（其同款观感已冻结在 assets/css/admin-ui.css，双方零依赖）。
    ======================================================================== */
 
-/* ---- 彗星动画：可动画属性与关键帧（与 admin-ui.css 定义一致，重复注册幂等） ---- */
-@supports (background: conic-gradient(from 0deg, #000, #fff)) {
-  @property --gr-angle {
-    syntax: '<angle>';
-    inherits: false;
-    initial-value: 0deg;
-  }
-  @property --gr-bright {
-    syntax: '<number>';
-    inherits: false;
-    initial-value: 1;
-  }
-}
-@keyframes gr-spin {
-  to { --gr-angle: 360deg; }
-}
-@keyframes gr-pulse {
-  0%, 100% { --gr-bright: 1.00; }
-  50%      { --gr-bright: 1.14; }
-}
 
-/* ---- 卡片 tokens（亮 / 暗） ---- */
+/* ---- 卡片 tokens（亮 / 暗）----
+   Swiss/Editorial 口径：卡片靠 1px 描边与留白分层，不靠发光与玻璃模糊。
+   阴影只保留一层极淡的环境影，避免"每张卡都浮起来"的 AI 堆砌感。 */
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) {
   --theme-accent-hue: 199;
   --theme-accent-sat: 100%;
@@ -65,40 +47,26 @@ Text Domain: editorial-wp-style
      （settings 是「无主题时的系统主色」，主题激活后由主题接管）。
      主题未激活时此 CSS 不加载，系统 token 原样生效。 */
   --primary: var(--theme-primary-hsl, 199 100% 33%) !important;
-  --card-ambient: 0 1px 0 hsl(0 0% 100% / 0.6) inset,
-                  0 -1px 0 hsl(224 71% 4% / 0.06) inset;
-  --card-shadow-sm:
-    0 1px 2px hsl(222 47% 11% / 0.04),
-    0 8px 24px -12px hsl(222 47% 11% / 0.08),
-    0 1px 0 hsl(222 47% 11% / 0.02);
-  --card-shadow-lg:
-    0 2px 6px hsl(222 47% 11% / 0.05),
-    0 32px 60px -28px hsl(222 47% 11% / 0.15),
-    0 2px 0 hsl(222 47% 11% / 0.02);
+  --card-ambient: 0 1px 0 hsl(0 0% 100% / 0.7) inset;
+  --card-shadow-sm: 0 1px 2px hsl(222 47% 11% / 0.05);
+  --card-shadow-lg: 0 6px 20px -12px hsl(222 47% 11% / 0.12);
 }
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) {
   /* 暗色模式：主题主色回退到系统暗色默认 199 100% 60%（与 main.css .dark 一致） */
   --primary: var(--theme-primary-hsl, 199 100% 60%) !important;
-  --card-shadow-sm:
-    0 1px 0 hsl(0 0% 100% / 0.04),
-    0 12px 36px -16px hsl(0 0% 0% / 0.55);
-  --card-shadow-lg:
-    0 2px 0 hsl(0 0% 100% / 0.03),
-    0 40px 80px -32px hsl(0 0% 0% / 0.7);
-  --card-ambient: 0 1px 0 hsl(0 0% 100% / 0.06) inset,
-                  0 -1px 0 hsl(0 0% 0% / 0.4) inset;
+  --card-shadow-sm: 0 1px 2px hsl(0 0% 0% / 0.3);
+  --card-shadow-lg: 0 8px 24px -14px hsl(0 0% 0% / 0.5);
+  --card-ambient: 0 1px 0 hsl(0 0% 100% / 0.05) inset;
 }
 
-/* ---- 装饰版 .card-surface：渐变玻璃面 + 内发光 ---- */
+/* ---- .card-surface：实底 + 1px 描边（Swiss/Editorial 分层口径）----
+   去掉玻璃模糊、软光内发光与渐变底：杂志排版的层次靠留白与描边，
+   不靠材质堆叠。保留 isolation 以维持层叠上下文语义（测试与浮层依赖）。 */
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface {
-  border: none;
-  border-radius: 14px;
-  background:
-    linear-gradient(180deg, hsl(var(--background) / 0.92), hsl(var(--muted) / 0.55) 120%),
-    hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--card));
   box-shadow: var(--card-shadow-sm);
-  backdrop-filter: saturate(1.05) blur(4px);
-  -webkit-backdrop-filter: saturate(1.05) blur(4px);
   isolation: isolate;
 }
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface::after {
@@ -107,13 +75,10 @@ Text Domain: editorial-wp-style
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: var(--card-ambient);
-  mix-blend-mode: soft-light;
+  border: 1px solid hsl(var(--border) / 0.5);
 }
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface {
-  background:
-    linear-gradient(180deg, hsl(var(--background) / 0.78), hsl(var(--muted) / 0.35) 120%),
-    hsl(var(--card));
+  background: hsl(var(--card));
 }
 
 /* ---- lift-hover：抬升 + 顶部 accent 高光条 ---- */
@@ -145,9 +110,8 @@ Text Domain: editorial-wp-style
   pointer-events: none;
 }
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .lift-hover:hover {
-  transform: translateY(-3px) translateZ(0);
+  transform: translateY(-2px);
   box-shadow: var(--card-shadow-lg) !important;
-  filter: saturate(1.04);
 }
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .lift-hover:hover::before {
   opacity: 1;
@@ -161,103 +125,31 @@ Text Domain: editorial-wp-style
   }
 }
 
-/* ---- Glow Ring · 天青彗星发光描边 ---- */
+/* ---- 细描边聚焦态（替代原彗星发光环）----
+   去掉 conic-gradient 旋转 + 四层 drop-shadow 霓虹光晕：那是典型 AI 装饰，
+   与 Editorial 杂志风冲突。现在 hover/键盘聚焦只给一条静态 1px 主色细边，
+   靠留白与排版建立层级。类名 .glow-ring / .no-glow 保留（模板与守卫依赖），
+   语义从发光变为聚焦描边。 */
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring {
   position: relative;
   isolation: isolate;
-}
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring::after {
-  padding: 2.5px;
-  box-sizing: border-box;
-  background:
-    conic-gradient(
-      from var(--gr-angle, 0deg),
-      #b2eeff 0%,
-      #7adcff 1.5%,
-      #47c8ff 3.5%,
-      #1ab6ff 6%,
-      #00a0f0 9%,
-      hsl(199 100% 60% / 0.85) 12%,
-      hsl(var(--ring) / 0.72) 16%,
-      hsl(var(--ring) / 0.48) 20%,
-      hsl(var(--ring) / 0.22) 25%,
-      transparent 30%,
-      transparent 178%,
-      hsl(var(--ring) / 0.38) 180%,
-      hsl(var(--ring) / 0.18) 182.5%,
-      transparent 185%,
-      transparent 360%
-    );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-          mask-composite: exclude;
-  mix-blend-mode: normal !important;
-  opacity: 0;
-  transition:
-    opacity var(--motion-duration-base) var(--motion-ease-standard),
-    filter  var(--motion-duration-base) var(--motion-ease-standard);
-  filter:
-    brightness(var(--gr-bright, 1))
-    drop-shadow(0 0 0 hsl(199 100% 55% / 0));
-  z-index: 5;
-}
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface.lift-hover:hover::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface.lift-hover:focus-within::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:hover::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:focus-within::after {
-  opacity: 1;
-  animation:
-    gr-spin  2.2s linear infinite,
-    gr-pulse 1.8s ease-in-out infinite;
-  filter:
-    brightness(var(--gr-bright, 1))
-    drop-shadow(0 0 1.5px hsl(196 100% 82% / 0.92))
-    drop-shadow(0 0 5px   hsl(198 100% 68% / 0.62))
-    drop-shadow(0 0 12px  hsl(199 100% 58% / 0.34))
-    drop-shadow(0 0 24px  hsl(200 100% 52% / 0.14));
-}
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface.lift-hover:hover::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface.lift-hover:focus-within::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:hover::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:focus-within::after {
-  filter:
-    brightness(calc(var(--gr-bright, 1) * 1.05))
-    drop-shadow(0 0 1.5px hsl(194 100% 85% / 0.95))
-    drop-shadow(0 0 5px   hsl(197 100% 76% / 0.72))
-    drop-shadow(0 0 13px  hsl(199 100% 66% / 0.46))
-    drop-shadow(0 0 26px  hsl(201 100% 62% / 0.26));
-}
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .no-glow::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .no-glow > *::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .no-glow:hover::after,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .no-glow:focus-within::after {
-  opacity: 0 !important;
-  animation: none !important;
-  filter: none !important;
-  padding: 0 !important;
 }
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface.lift-hover:hover,
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface.lift-hover:focus-within,
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:hover,
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:focus-within {
-  box-shadow:
-    var(--card-shadow-lg),
-    0 0 0 1px hsl(var(--ring) / 0.18),
-    0 10px 40px -18px hsl(199 100% 55% / 0.28) !important;
+  outline: 1px solid hsl(var(--primary) / 0.55);
+  outline-offset: -1px;
+  box-shadow: var(--card-shadow-lg) !important;
 }
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface.lift-hover:hover,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .card-surface.lift-hover:focus-within,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:hover,
-:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]).dark:is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:focus-within {
-  box-shadow:
-    var(--card-shadow-lg),
-    0 0 0 1px hsl(var(--ring) / 0.28),
-    0 18px 60px -22px hsl(199 100% 62% / 0.32) !important;
+:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .glow-ring:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
 }
-
+:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .no-glow:hover,
+:is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .no-glow:focus-within {
+  outline: none;
+}
 /* ---- Hero 渐变底 / 渐变文字（editorial 视觉签名，供页面模板消费） ---- */
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .hero-gradient {
   background:
@@ -272,7 +164,6 @@ Text Domain: editorial-wp-style
 }
 :is(html[data-theme="editorial-wp-style"],html[data-rosetta-theme="editorial-wp-style"]):is([data-layout-scope="frontend"],[data-layout-scope="public-auth"]) .gradient-text {
   background-image: linear-gradient(90deg, hsl(var(--foreground)), hsl(var(--foreground) / 0.7), hsl(var(--foreground)));
-  background-size: 200% auto;
   -webkit-background-clip: text;
           background-clip: text;
   color: transparent;

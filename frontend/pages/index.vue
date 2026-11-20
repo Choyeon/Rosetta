@@ -295,7 +295,7 @@
               :class="['flex w-full max-w-3xl flex-col', heroAlign]"
             >
               <span
-                :class="['inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] uppercase tracking-[0.22em] backdrop-blur-xl', heroToneClasses.kicker]"
+                :class="['inline-flex w-fit items-center gap-2 rounded-sm border border-white/25 px-3 py-1 text-[11px] tracking-[0.1em] bg-black/25', heroToneClasses.kicker]"
               >
                 <span class="size-1.5 rounded-full bg-primary" />
                 {{ site.siteTitle.value }}
@@ -349,7 +349,7 @@
           >
             <div
               v-if="heroCount > 1"
-              class="rounded-2xl border border-white/15 bg-black/45 backdrop-blur-xl px-3 py-3 flex flex-wrap items-center gap-2 shadow-2xl shadow-black/40"
+              class="rounded-md border border-white/15 bg-black/45 px-3 py-3 flex flex-wrap items-center gap-2"
             >
               <div class="hidden sm:flex flex-col pr-2 pl-1 border-r border-white/10 justify-center">
                 <span class="text-[10px] uppercase tracking-[0.14em] text-white/60">{{ t('home.hotPicks') }}</span>
@@ -359,7 +359,7 @@
                    否则焦点停在 CTA 上标题仍会每 6 秒被换走。 -->
               <button
                 type="button"
-                class="inline-flex min-h-8 items-center rounded-full border border-white/20 bg-white/10 px-3 text-xs font-medium text-white/90 backdrop-blur-xl transition-colors hover:bg-white/20"
+                class="inline-flex min-h-8 items-center rounded-sm border border-white/25 bg-white/10 px-3 text-xs font-medium text-white/90 transition-colors hover:bg-white/20"
                 :aria-pressed="heroUserPaused"
                 :aria-label="heroUserPaused ? t('home.heroResume') : t('home.heroPause')"
                 :title="heroUserPaused ? t('home.heroResume') : t('home.heroPause')"
@@ -404,7 +404,7 @@
             </div>
 
             <div
-              class="rounded-2xl border border-white/15 bg-black/45 backdrop-blur-xl px-4 py-3 max-w-lg sm:text-right text-xs sm:text-sm text-white/85 shadow-2xl shadow-black/40"
+              class="rounded-md border border-white/15 bg-black/45 px-4 py-3 max-w-lg sm:text-right text-xs sm:text-sm text-white/85"
             >
               {{ t('home.heroHint') }}
             </div>

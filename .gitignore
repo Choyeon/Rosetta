@@ -130,3 +130,9 @@ backend/data/market_cache/
 # --- 本地暂存区：线上探针脚本（AGENTS.md 里按文件名引用，不入库） ---
 scripts_tmp/
 .env.pre-oobe-backup
+
+# --- AOCI 本地认知资产（工具生成，不入库）---
+/.aoci/
+/aoci.txt
+/aoci.meta.txt
+/aoci.code.txt
