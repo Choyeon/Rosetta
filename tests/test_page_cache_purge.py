@@ -17,6 +17,7 @@ import pytest
 from httpx import AsyncClient
 
 from backend.api import core as core_api
+from tests.response_helpers import unwrap_data as _unwrap
 
 SLUG = "cache-purge-probe"
 
@@ -30,10 +31,6 @@ def _payload(**overrides):
     }
     body.update(overrides)
     return body
-
-
-def _unwrap(body: dict) -> dict:
-    return body.get("data", body) if isinstance(body, dict) else body
 
 
 @pytest.mark.asyncio

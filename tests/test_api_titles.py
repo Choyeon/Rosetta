@@ -19,9 +19,10 @@
 import pytest
 from httpx import AsyncClient
 
-from backend.core.cache import cache, make_cache_key
+from backend.core.cache import cache
 from backend.models.blog import Post
 from backend.models.user import User
+from tests.post_helpers import seed_stale_post_caches
 
 MARKUP_ICON = '<svg onload="alert(1)"><circle r="9"/></svg>'
 
@@ -287,17 +288,6 @@ async def test_delete_title_detaches_holders(
     assert current.json()["title"] is None
 
 
-async def _seed_stale_post_caches(slug: str) -> tuple[str, str]:
-    """塞入"旧称号还嵌在里面"的文章缓存，返回 (详情键, 列表键)。"""
-    detail_key = make_cache_key("post", slug, "zh")
-    list_key = make_cache_key("posts", "list", "zh")
-    await cache.set(detail_key, {"stale": True}, ttl=600)
-    await cache.set(list_key, {"stale": True}, ttl=600)
-    assert await cache.get(detail_key) is not None
-    assert await cache.get(list_key) is not None
-    return detail_key, list_key
-
-
 class TestTitleCacheInvalidation:
     """称号写操作必须连带失效"把称号显示出去"的缓存。
 
@@ -332,7 +322,7 @@ class TestTitleCacheInvalidation:
         created = await _create(client, staff_headers, {"name": {"zh": "新授予"}, "icon": "star"})
         title_id = created.json()["id"]
 
-        detail_key, list_key = await _seed_stale_post_caches(test_post.slug)
+        detail_key, list_key = await seed_stale_post_caches(test_post.slug)
         r = await client.post(
             "/api/admin/titles/assign",
             json={"user_id": test_post.author_id, "title_id": title_id},
@@ -351,7 +341,7 @@ class TestTitleCacheInvalidation:
         test_post: Post,
     ):
         await self._grant(client, staff_headers, test_post.author_id, "moon")
-        detail_key, list_key = await _seed_stale_post_caches(test_post.slug)
+        detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
         r = await client.delete(
             f"/api/admin/users/{test_post.author_id}/title",
@@ -370,7 +360,7 @@ class TestTitleCacheInvalidation:
         test_post: Post,
     ):
         title_id = await self._grant(client, staff_headers, test_post.author_id, "crown")
-        detail_key, list_key = await _seed_stale_post_caches(test_post.slug)
+        detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
         r = await client.patch(
             f"/api/admin/titles/{title_id}",
@@ -390,7 +380,7 @@ class TestTitleCacheInvalidation:
         test_post: Post,
     ):
         title_id = await self._grant(client, staff_headers, test_post.author_id, "zap")
-        detail_key, list_key = await _seed_stale_post_caches(test_post.slug)
+        detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
         r = await client.delete(f"/api/admin/titles/{title_id}", headers=staff_headers)
         assert r.status_code == 204, r.text
@@ -410,7 +400,7 @@ class TestTitleCacheInvalidation:
         created = await _create(client, staff_headers, {"name": {"zh": "无人持有"}})
         title_id = created.json()["id"]
 
-        detail_key, list_key = await _seed_stale_post_caches(test_post.slug)
+        detail_key, list_key = await seed_stale_post_caches(test_post.slug)
         r = await client.patch(
             f"/api/admin/titles/{title_id}",
             json={"color": "#00FF88"},

@@ -20,12 +20,9 @@ from backend.models.blog import Post
 from backend.models.core import Page
 from backend.models.log import TrashItem
 from backend.services.trash import prune_expired_trash
+from tests.response_helpers import unwrap_data as _unwrap
 
 PAGE_SLUG = "trash-recover-probe"
-
-
-def _unwrap(body: dict) -> dict:
-    return body.get("data", body) if isinstance(body, dict) else body
 
 
 def _page_payload(**overrides) -> dict:

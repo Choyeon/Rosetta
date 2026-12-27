@@ -4,9 +4,6 @@ Rosetta 评论系统 API 测试（Task 5 要求的 5 条核心用例 + 若干辅
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select
@@ -14,10 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.config import settings
 from backend.models.blog import Comment, Post
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-OOBE_LOCK_FILE = BASE_DIR / ".oobe_complete"
-CONFIG_FILE = BASE_DIR / "rosetta.json"
 
 
 def extract_error_code(body: dict | list) -> str | None:
@@ -51,34 +44,6 @@ def extract_error_code(body: dict | list) -> str | None:
             if isinstance(mc2, str):
                 return mc2
     return None
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _ensure_oobe_marked():
-    """评论端点要求 OOBE 完成。为了让本模块可以独立运行，临时写入标记文件。"""
-    existed_lock = OOBE_LOCK_FILE.exists()
-    existed_cfg = CONFIG_FILE.exists()
-    if not existed_lock:
-        OOBE_LOCK_FILE.write_text("1", encoding="utf-8")
-    if not existed_cfg:
-        sample = {
-            "app_name": "Rosetta",
-            "database_url": "sqlite+aiosqlite:///./rosetta.db",
-            "admin_initialized": True,
-        }
-        CONFIG_FILE.write_text(json.dumps(sample, ensure_ascii=False, indent=2), encoding="utf-8")
-    yield
-    # cleanup
-    if not existed_lock and OOBE_LOCK_FILE.exists():
-        try:
-            OOBE_LOCK_FILE.unlink()
-        except Exception:
-            pass
-    if not existed_cfg and CONFIG_FILE.exists():
-        try:
-            CONFIG_FILE.unlink()
-        except Exception:
-            pass
 
 
 @pytest.mark.asyncio(loop_scope="function")

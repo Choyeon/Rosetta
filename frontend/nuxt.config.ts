@@ -787,10 +787,8 @@ export default defineNuxtConfig({
       // Vue 强制拆 SSR 子树重建 → 组件实例 detach → refs null TypeError。
       //
       // 策略：仅在 SSR 构建/渲染阶段，将 @lucide/vue 解析为
-      // `lib/lucide-svg-icons-all.ts` → 已枚举的 28 个图标用真实 Lucide
-      // paths 字节同构；其余任何图标名走 Proxy fallback → 输出同维度
-      // placeholder <svg> （第一子节点同为 <svg>，Vue 只 diff path-level，
-      // 不会触发整子树 tear-down → refs null 链消失）。
+      // `lib/lucide-svg-icons-all.ts`。生成器只保留项目具名导入的图标和别名，
+      // SVG 数据来自已安装的同版客户端包。增删图标后运行 node scripts/gen-lucide-ssr-shim.mjs。
       //
       // Client build 保持 npm: @lucide/vue 原生渲染（paths 100% 正确）。
       {

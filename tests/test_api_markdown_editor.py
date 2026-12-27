@@ -10,10 +10,8 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -24,97 +22,6 @@ from backend.models.user import User
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-@pytest_asyncio.fixture(autouse=True)
-async def _task7_setup(monkeypatch, tmp_path):
-    """每用例前：标记 OOBE 已完成，放宽速率限制，清理内存存储"""
-    from backend.core import config as _cfg
-    from backend.core import deps as _deps
-    from backend.core.rate_limit import (
-        SENSITIVE_ENDPOINT_RULE,
-        WRITE_ENDPOINT_RULE,
-        rate_limiter,
-    )
-
-    lock_file = tmp_path / ".oobe_complete"
-    cfg_file = tmp_path / "rosetta.json"
-    lock_file.write_text("1", encoding="utf-8")
-    cfg_file.write_text("{}", encoding="utf-8")
-
-    # 因为 deps 与 main.py 都用 Path(__file__).resolve().parent.parent 拼路径，
-    # 只改 deps 的变量不够，需要把文件放到真实 BASE_DIR 位置；
-    # 但我们这里改 deps 模块里的路径，deps.get_current_staff 会检查 OOBE 状态，
-    # 但 main.py 的 lifespan 中也会检查。由于测试 client fixture 用 dependency override，
-    # create_application 每次都会实例化（client fixture scope=function），
-    # 且 client 中走 ASGITransport，lifespan 会启动。因此我们把真实路径上的文件也 patch。
-    real_base = Path(__file__).resolve().parent.parent
-    real_lock = real_base / ".oobe_complete"
-    real_cfg = real_base / "rosetta.json"
-    _prev_lock: bool = real_lock.exists()
-    _prev_cfg: bool = real_cfg.exists()
-    _prev_lock_text = real_lock.read_text(encoding="utf-8") if _prev_lock else None
-    _prev_cfg_text = real_cfg.read_text(encoding="utf-8") if _prev_cfg else None
-    if not _prev_lock:
-        try:
-            real_lock.write_text("1", encoding="utf-8")
-        except Exception:
-            pass
-    if not _prev_cfg:
-        try:
-            real_cfg.write_text("{}", encoding="utf-8")
-        except Exception:
-            pass
-
-    try:
-        rate_limiter._memory_store.clear()
-    except Exception:
-        pass
-    monkeypatch.setattr(SENSITIVE_ENDPOINT_RULE, "requests", 10_000)
-    monkeypatch.setattr(WRITE_ENDPOINT_RULE, "requests", 10_000)
-    monkeypatch.setattr(_cfg.settings, "rate_limit_sensitive_requests", 10_000)
-    monkeypatch.setattr(_cfg.settings, "rate_limit_write_requests", 10_000)
-    from backend.core.rate_limit import RateLimitResult
-
-    async def _always_allowed_check(*args, **kwargs):
-        import time
-
-        return RateLimitResult(
-            allowed=True,
-            limit=999_999,
-            remaining=999_999,
-            reset_at=time.time() + 3600,
-            retry_after=0,
-        )
-
-    monkeypatch.setattr(rate_limiter, "check_rate_limit", _always_allowed_check)
-    # 同时 patch deps 模块（仅防御）
-    monkeypatch.setattr(_deps, "OOBE_LOCK_FILE", lock_file)
-    monkeypatch.setattr(_deps, "CONFIG_FILE", cfg_file)
-
-    yield
-
-    # 清理：恢复真文件
-    try:
-        if not _prev_lock:
-            try:
-                real_lock.unlink()
-            except Exception:
-                pass
-        elif _prev_lock_text is not None:
-            real_lock.write_text(_prev_lock_text, encoding="utf-8")
-    except Exception:
-        pass
-    try:
-        if not _prev_cfg:
-            try:
-                real_cfg.unlink()
-            except Exception:
-                pass
-        elif _prev_cfg_text is not None:
-            real_cfg.write_text(_prev_cfg_text, encoding="utf-8")
-    except Exception:
-        pass
 
 
 async def _login_admin(client: AsyncClient, username: str, password: str) -> str:

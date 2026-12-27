@@ -1,9 +1,8 @@
 /**
- * 首页侧栏排序 + 置顶区块自适应契约（静态源码断言，不挂载千行页面组件）。
+ * 首页分栏 SSR 渲染、侧栏卡片顺序与置顶区块自适应契约。
  *
- * 钉住两条观感契约：
- *   1. 「最新动态」卡是侧栏第一块（原先排在站点数据之后，等于把站更新鲜的内容
- *      压在页尾）；左右两种侧栏分支都要成立，sidebarPosition 可切换不能只改一边。
+ * 钉住三条观感契约：
+ *   1. 公告与最新动态在站点数据之前，左右侧栏共用同一份卡片，关闭时不挂载侧栏。
  *   2. 置顶区块按"实际置顶条数"自适应：单篇走 feature 通栏特写（左大图 + 右标题摘要），
  *      ≥2 篇走网格且列数由条数封顶——posts_per_row 是上限而非固定值，2 篇摊 3 列会缺角；
  *      加载骨架/空态（条数 0）仍按设置出列，避免占位跳列。
@@ -14,6 +13,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { renderToString } from '@vue/test-utils'
+import HomeColumns from '~/components/HomeColumns.vue'
 
 const ROOT = resolve(__dirname, '..', '..')
 const homepageSource = readFileSync(resolve(ROOT, 'pages/index.vue'), 'utf-8')
@@ -26,39 +27,39 @@ function windowAfter(needle: string, span: number, source = homepageSource): str
   return source.slice(at, at + span)
 }
 
-describe('首页侧栏「最新动态」置顶', () => {
-  it('侧栏左右两个分支都把动态卡排在站点数据之前', () => {
-    // 分支容器 class 各自唯一，比模板里的 v-if 表达式更稳（后者含引号嵌套，断言易碎）
-    for (const branch of ['order-2 lg:order-1', 'flex flex-col gap-6 order-3']) {
-      const block = windowAfter(branch, 1200)
-      const activityAt = block.indexOf('<ActivitySidebarCard />')
-      const statsAt = block.indexOf('<!-- Site stats -->')
-      expect(activityAt, `${branch} 应挂载动态卡`).toBeGreaterThan(-1)
-      expect(statsAt, `${branch} 应仍有站点数据卡`).toBeGreaterThan(-1)
-      expect(activityAt, `${branch}：动态卡必须排在站点数据之前`).toBeLessThan(statsAt)
+describe('首页侧栏', () => {
+  it('主题开关和位置传给分栏布局，唯一的侧栏按公告、动态、站点数据排序', () => {
+    expect(homepageSource).toContain('<HomeColumns :sidebar="showSidebar && sidebarPosition">')
+    const sidebar = homepageSource.split('<template #sidebar>')[1]?.split('<template #default>')[0]
+    expect(homepageSource.match(/<template #sidebar>/g)).toHaveLength(1)
+    expect(homepageSource.match(/<AnnouncementSidebarCard \/>/g)).toHaveLength(1)
+    expect(homepageSource.match(/<ActivitySidebarCard \/>/g)).toHaveLength(1)
+    expect(sidebar).toMatch(/<AnnouncementSidebarCard \/>[\s\S]*<ActivitySidebarCard \/>[\s\S]*t\('home\.siteStats'\)/)
+  })
+
+  it.each([
+    { sidebar: 'left', order: ['sidebar', 'posts'], classes: ['order-2', 'lg:order-1'] },
+    { sidebar: 'right', order: ['posts', 'sidebar'], classes: ['order-3'] },
+    { sidebar: false, order: ['posts'], classes: [] }
+  ] as const)('SSR 按 $sidebar 输出链接顺序与响应式布局', async ({ sidebar, order, classes }) => {
+    const root = document.createElement('div')
+    root.innerHTML = await renderToString(HomeColumns, {
+      props: { sidebar },
+      slots: {
+        sidebar: '<a href="/activity">sidebar</a>',
+        default: '<a href="/posts">posts</a>'
+      }
+    })
+    expect([...root.querySelectorAll('a')].map(a => a.textContent)).toEqual(order)
+    expect(root.firstElementChild?.classList.contains('lg:grid-cols-3')).toBe(Boolean(sidebar))
+    const main = root.querySelector('a[href="/posts"]')?.parentElement
+    expect(Array.from(main?.classList ?? [])).toEqual(expect.arrayContaining([
+      'order-1', 'lg:order-2', sidebar ? 'lg:col-span-2' : 'lg:col-span-3'
+    ]))
+    if (sidebar) {
+      const side = root.querySelector('a[href="/activity"]')?.parentElement
+      expect(Array.from(side?.classList ?? [])).toEqual(expect.arrayContaining([...classes]))
     }
-  })
-
-  it('侧栏左右两个分支都把公告卡排在动态卡之前', () => {
-    // 公告卡是「公告管理页」那多条运营公告的唯一公开落点（顶部横幅只放 notice 分组单条），
-    // 排在最前是因为它是站点最新的一条对外信息；只挂一边等于 sidebarPosition 一切换就丢内容。
-    for (const branch of ['order-2 lg:order-1', 'flex flex-col gap-6 order-3']) {
-      const block = windowAfter(branch, 1200)
-      const announcementAt = block.indexOf('<AnnouncementSidebarCard />')
-      const activityAt = block.indexOf('<ActivitySidebarCard />')
-      expect(announcementAt, `${branch} 应挂载公告卡`).toBeGreaterThan(-1)
-      expect(announcementAt, `${branch}：公告卡必须排在动态卡之前`).toBeLessThan(activityAt)
-    }
-  })
-
-  it('动态卡只挂载两次（一左一右），没有第三份副本', () => {
-    const mounts = homepageSource.match(/<ActivitySidebarCard \/>/g) ?? []
-    expect(mounts).toHaveLength(2)
-  })
-
-  it('公告卡同样只挂载两次，与动态卡同分支同位置', () => {
-    const mounts = homepageSource.match(/<AnnouncementSidebarCard \/>/g) ?? []
-    expect(mounts).toHaveLength(2)
   })
 })
 

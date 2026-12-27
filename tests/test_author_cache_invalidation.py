@@ -16,24 +16,15 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.cache import cache, make_cache_key
+from backend.core.cache import cache
 from backend.models.blog import Post
 from backend.services.user_service import UserService
-
-
-async def _seed(slug: str) -> tuple[str, str]:
-    detail_key = make_cache_key("post", slug, "zh")
-    list_key = make_cache_key("posts", "list", "zh")
-    await cache.set(detail_key, {"stale": True}, ttl=600)
-    await cache.set(list_key, {"stale": True}, ttl=600)
-    assert await cache.get(detail_key) is not None
-    assert await cache.get(list_key) is not None
-    return detail_key, list_key
+from tests.post_helpers import seed_stale_post_caches
 
 
 @pytest.mark.asyncio
 async def test_visible_author_field_clears_post_caches(db_session: AsyncSession, test_post: Post):
-    detail_key, list_key = await _seed(test_post.slug)
+    detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
     service = UserService(db_session)
     await service.update_profile(test_post.author_id, {"nickname": "换掉的昵称"})
@@ -45,7 +36,7 @@ async def test_visible_author_field_clears_post_caches(db_session: AsyncSession,
 
 @pytest.mark.asyncio
 async def test_avatar_update_clears_post_caches(db_session: AsyncSession, test_post: Post):
-    detail_key, _ = await _seed(test_post.slug)
+    detail_key, _ = await seed_stale_post_caches(test_post.slug)
 
     service = UserService(db_session)
     await service.update_profile(test_post.author_id, {"avatar": "https://cdn/new.png"})
@@ -57,7 +48,7 @@ async def test_avatar_update_clears_post_caches(db_session: AsyncSession, test_p
 @pytest.mark.asyncio
 async def test_private_field_change_keeps_post_caches(db_session: AsyncSession, test_post: Post):
     # email / password 不进 author 展示段，改它们不应触发文章缓存全量失效。
-    detail_key, list_key = await _seed(test_post.slug)
+    detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
     service = UserService(db_session)
     await service.update_profile(

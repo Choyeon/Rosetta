@@ -14,23 +14,23 @@
 <template>
   <article
     v-if="variant === 'compact'"
-    class="card-surface lift-hover group overflow-hidden flex gap-0 text-card-foreground"
+    class="card-surface lift-hover group min-w-0 overflow-hidden flex gap-0 text-card-foreground"
   >
     <NuxtLink
       v-if="coverImage"
-      :to="localeHref(`/posts/${postSlug}`)"
-      class="block shrink-0 w-[104px] sm:w-[168px] md:w-[180px] aspect-[4/3] sm:aspect-auto sm:h-auto sm:min-h-full overflow-hidden bg-muted"
+      :to="postHref"
+      class="block shrink-0 w-[88px] min-[375px]:w-[104px] sm:w-[168px] md:w-[180px] aspect-[4/3] sm:aspect-auto sm:h-auto sm:min-h-full overflow-hidden bg-muted"
     >
       <img
         :src="coverImage"
         :alt="postTitle"
         width="640"
         height="427"
-        class="h-full w-full object-cover transition-transform transition-duration-[520ms] ease-out group-hover:scale-[1.035]"
+        class="h-full w-full object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.035]"
         loading="lazy"
         decoding="async"
         fetchpriority="low"
-        sizes="(max-width: 640px) 104px, (max-width: 768px) 168px, 180px"
+        sizes="(max-width: 374px) 88px, (max-width: 640px) 104px, (max-width: 768px) 168px, 180px"
         @error="handlePostCoverError($event, post)"
       >
     </NuxtLink>
@@ -71,14 +71,14 @@
         </div>
       </div>
 
-      <h2 class="font-display text-[0.95rem] sm:text-lg leading-snug line-clamp-2 break-words group-hover:underline underline-offset-4 decoration-border">
-        <NuxtLink :to="localeHref(`/posts/${postSlug}`)"><HighlightText
+      <h2 class="font-display text-[0.95rem] sm:text-lg font-semibold leading-snug line-clamp-2 wrap-anywhere text-pretty group-hover:underline underline-offset-4 decoration-primary/50">
+        <NuxtLink :to="postHref"><HighlightText
           :text="postTitle"
           :keyword="highlight"
         /></NuxtLink>
       </h2>
 
-      <p class="line-clamp-2 text-muted-foreground leading-relaxed mt-1.5 sm:mt-2 text-[0.8125rem] sm:text-sm break-words">
+      <p class="line-clamp-2 text-muted-foreground leading-relaxed mt-1.5 sm:mt-2 text-[0.8125rem] sm:text-sm wrap-anywhere">
         <HighlightText
           :text="excerptText"
           :keyword="highlight"
@@ -156,19 +156,19 @@
 
   <article
     v-else-if="variant === 'feature'"
-    class="card-surface lift-hover group overflow-hidden text-card-foreground grid md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
+    class="card-surface lift-hover group min-w-0 overflow-hidden text-card-foreground grid grid-cols-1 md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
   >
     <NuxtLink
       v-if="coverImage"
-      :to="localeHref(`/posts/${postSlug}`)"
-      class="relative block aspect-[16/9] md:aspect-auto md:min-h-[300px] overflow-hidden bg-muted"
+      :to="postHref"
+      class="relative block min-w-0 w-full aspect-[16/9] md:aspect-auto md:min-h-[300px] overflow-hidden bg-muted"
     >
       <img
         :src="coverImage"
         :alt="postTitle"
         width="1200"
         height="800"
-        class="h-full w-full object-cover transition-transform transition-duration-[600ms] ease-out group-hover:scale-[1.03]"
+        class="h-full w-full object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.03]"
         loading="lazy"
         decoding="async"
         sizes="(max-width: 768px) 100vw, 58vw"
@@ -177,7 +177,7 @@
       <span class="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/15 to-transparent opacity-70" />
     </NuxtLink>
 
-    <div class="flex flex-col justify-center gap-2.5 p-4 sm:gap-3 sm:p-6 md:p-8">
+    <div class="flex min-w-0 flex-col justify-center gap-2.5 p-4 sm:gap-3 sm:p-6 md:p-8">
       <div class="flex items-center gap-2 flex-wrap min-w-0">
         <CategoryBadge
           v-if="categoryName"
@@ -208,14 +208,14 @@
         </div>
       </div>
 
-      <h2 class="font-display text-xl sm:text-2xl md:text-3xl font-bold leading-tight tracking-tight line-clamp-2 break-words group-hover:underline underline-offset-4 decoration-border">
-        <NuxtLink :to="localeHref(`/posts/${postSlug}`)"><HighlightText
+      <h2 class="font-display text-xl sm:text-2xl md:text-3xl font-bold leading-snug tracking-tight line-clamp-2 wrap-anywhere text-pretty group-hover:underline underline-offset-4 decoration-primary/50">
+        <NuxtLink :to="postHref"><HighlightText
           :text="postTitle"
           :keyword="highlight"
         /></NuxtLink>
       </h2>
 
-      <p class="text-muted-foreground leading-relaxed line-clamp-2 sm:line-clamp-3 md:text-[15px] break-words">
+      <p class="text-muted-foreground leading-relaxed line-clamp-2 sm:line-clamp-3 md:text-[15px] wrap-anywhere">
         <HighlightText
           :text="excerptText"
           :keyword="highlight"
@@ -247,7 +247,7 @@
           <PostReadingTime :post="post" />
         </div>
         <NuxtLink
-          :to="localeHref(`/posts/${postSlug}`)"
+          :to="postHref"
           class="inline-flex items-center gap-1 font-medium text-primary hover:underline underline-offset-4 ml-auto shrink-0"
         >
           {{ t('common.readMore') }}
@@ -262,11 +262,11 @@
 
   <article
     v-else
-    class="card-surface lift-hover group overflow-hidden text-card-foreground flex h-full flex-col"
+    class="card-surface lift-hover group min-w-0 overflow-hidden text-card-foreground flex h-full flex-col"
   >
     <NuxtLink
       v-if="coverImage"
-      :to="localeHref(`/posts/${postSlug}`)"
+      :to="postHref"
       class="block shrink-0 aspect-[16/9] overflow-hidden bg-muted relative"
     >
       <img
@@ -274,7 +274,7 @@
         :alt="postTitle"
         width="640"
         height="427"
-        class="h-full w-full object-cover transition-transform transition-duration-[600ms] ease-out group-hover:scale-[1.03]"
+        class="h-full w-full object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.03]"
         loading="lazy"
         decoding="async"
         fetchpriority="low"
@@ -304,8 +304,8 @@
           {{ t('posts.pinned') }}
         </Badge>
       </div>
-      <h2 class="mt-2.5 sm:mt-3 font-display leading-snug line-clamp-2 break-words group-hover:underline underline-offset-4 decoration-border text-lg sm:text-xl">
-        <NuxtLink :to="localeHref(`/posts/${postSlug}`)"><HighlightText
+      <h2 class="mt-2.5 sm:mt-3 font-display font-semibold leading-snug line-clamp-2 wrap-anywhere text-pretty group-hover:underline underline-offset-4 decoration-primary/50 text-lg sm:text-xl">
+        <NuxtLink :to="postHref"><HighlightText
           :text="postTitle"
           :keyword="highlight"
         /></NuxtLink>
@@ -313,7 +313,7 @@
     </header>
 
     <div class="p-4 pt-2.5 flex-1 sm:p-5 sm:pt-3">
-      <p class="text-muted-foreground leading-relaxed line-clamp-2 sm:line-clamp-3 break-words">
+      <p class="text-muted-foreground leading-relaxed line-clamp-2 sm:line-clamp-3 wrap-anywhere">
         <HighlightText
           :text="excerptText"
           :keyword="highlight"
@@ -526,7 +526,7 @@ const postTitle = computed(() => resolveLocalized(props.post.title))
 const postExcerpt = computed(() => resolveLocalized(props.post.excerpt))
 /** 摘要缺失时回落占位文案；高亮组件只收纯文本，两处都必须先落成字符串。 */
 const excerptText = computed(() => postExcerpt.value || t('post.noExcerpt'))
-const postSlug = computed(() => props.post.slug)
+const postHref = computed(() => localeHref(`/posts/${props.post.slug}`))
 
 /** 把 tags 解析为"i18n aware + 已解析 color"的扁平数组。 */
 const normalizedTags = computed<Array<{ id: number | string, slug: string, name: string, color: string | null, icon: string | null }>>(() => {

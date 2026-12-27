@@ -25,16 +25,10 @@ from httpx import AsyncClient
 from backend.models.blog import Post
 from backend.models.post_series import PostSeries
 from backend.utils.compat import utc_now_naive
+from tests.response_helpers import unwrap_data as _unwrap
 
 BLOG = "/api/blog"
 SERIES = "/api/series"
-
-
-def _unwrap(body):
-    """详情口走全局信封 `{success, data}`，系列详情口是裸 dict——两种都接。"""
-    if isinstance(body, dict) and "data" in body:
-        return body["data"]
-    return body
 
 
 async def _mk_series(db, slug: str, *, title: dict | None = None, is_active: bool = True):

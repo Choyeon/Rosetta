@@ -15,12 +15,12 @@ from datetime import datetime
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.requests import Request
 
 from backend.api import blog as blog_api
 from backend.core.hooks import add_filter, remove_filter
 from backend.models.blog import Post
 from backend.models.user import User
+from tests.post_helpers import archive_request
 
 # 用测试独有的年份/语言组合，避开与其它归档测试的缓存键相互污染。
 # 年份必须是**过去**的：归档口现在走 publicly_listable_posts()，里面带「定时未到」判据
@@ -30,21 +30,6 @@ TEST_YEAR = 2017
 TEST_MONTH = 5
 TEST_LANG = "ja"
 MARK = "<<T>>"
-
-
-def _request() -> Request:
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "method": "GET",
-        "path": "/api/blog/archive",
-        "headers": [],
-        "query_string": b"",
-        "client": ("127.0.0.1", 50000),
-        "server": ("127.0.0.1", 8000),
-        "scheme": "http",
-    }
-    return Request(scope)
 
 
 async def _mk_post(db: AsyncSession, author: User, slug: str) -> Post:
@@ -77,10 +62,12 @@ async def test_archive_endpoints_apply_the_title_filter(db_session: AsyncSession
 
     add_filter("the_title", suffix, priority=10, plugin="test-archive-title")
     try:
-        monthly = await blog_api.get_archive(_request(), db_session, TEST_LANG, 50)
-        yearly = await blog_api.get_archive_by_year(TEST_YEAR, _request(), db_session, TEST_LANG)
+        monthly = await blog_api.get_archive(archive_request(), db_session, TEST_LANG, 50)
+        yearly = await blog_api.get_archive_by_year(
+            TEST_YEAR, archive_request(), db_session, TEST_LANG
+        )
         monthly_one = await blog_api.get_archive_by_month(
-            TEST_YEAR, TEST_MONTH, _request(), db_session, TEST_LANG, 1, 20
+            TEST_YEAR, TEST_MONTH, archive_request(), db_session, TEST_LANG, 1, 20
         )
 
         for name, payload in (
@@ -111,12 +98,14 @@ async def test_archive_render_happens_before_cache_write(db_session: AsyncSessio
 
     add_filter("the_title", suffix, priority=10, plugin="test-archive-title")
     try:
-        first = await blog_api.get_archive_by_year(TEST_YEAR, _request(), db_session, TEST_LANG)
+        first = await blog_api.get_archive_by_year(
+            TEST_YEAR, archive_request(), db_session, TEST_LANG
+        )
     finally:
         remove_filter("the_title", suffix)
     assert _titles_of(first) and all(t.endswith(MARK) for t in _titles_of(first))
 
-    second = await blog_api.get_archive_by_year(TEST_YEAR, _request(), db_session, TEST_LANG)
+    second = await blog_api.get_archive_by_year(TEST_YEAR, archive_request(), db_session, TEST_LANG)
     hit = [t for t in _titles_of(second) if t.startswith(slug)]
     assert hit, "第二次调用应当命中缓存并返回同一篇"
     for title in hit:

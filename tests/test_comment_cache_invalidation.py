@@ -16,18 +16,9 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.cache import cache, make_cache_key
+from backend.core.cache import cache
 from backend.models.blog import Comment, Post
-
-
-async def _seed_stale(slug: str) -> tuple[str, str]:
-    detail_key = make_cache_key("post", slug, "zh")
-    list_key = make_cache_key("posts", "list", "zh")
-    await cache.set(detail_key, {"stale": True}, ttl=600)
-    await cache.set(list_key, {"stale": True}, ttl=600)
-    assert await cache.get(detail_key) is not None
-    assert await cache.get(list_key) is not None
-    return detail_key, list_key
+from tests.post_helpers import seed_stale_post_caches
 
 
 async def _make_pending_comment(db_session: AsyncSession, post: Post, content: str) -> Comment:
@@ -61,7 +52,7 @@ async def test_approve_comment_clears_post_caches(
     test_post: Post,
 ):
     comment = await _make_pending_comment(db_session, test_post, "等待放行的评论")
-    detail_key, list_key = await _seed_stale(test_post.slug)
+    detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
     r = await client.post(f"/api/admin/comments/{comment.id}/approve", headers=staff_headers)
     assert r.status_code == 200, r.text
@@ -78,7 +69,7 @@ async def test_spam_comment_clears_post_caches(
     test_post: Post,
 ):
     # 已展示的评论被判垃圾 → 可见数减少，同样必须失效。
-    detail_key, list_key = await _seed_stale(test_post.slug)
+    detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
     r = await client.post(f"/api/admin/comments/{test_comment.id}/spam", headers=staff_headers)
     assert r.status_code == 200, r.text
@@ -96,7 +87,7 @@ async def test_batch_action_clears_post_caches(
 ):
     c1 = await _make_pending_comment(db_session, test_post, "批量批准 1")
     c2 = await _make_pending_comment(db_session, test_post, "批量批准 2")
-    detail_key, list_key = await _seed_stale(test_post.slug)
+    detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
     r = await client.post(
         "/api/admin/comments/batch",
@@ -116,7 +107,7 @@ async def test_admin_patch_comment_clears_post_caches(
     test_comment: Comment,
     test_post: Post,
 ):
-    detail_key, list_key = await _seed_stale(test_post.slug)
+    detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
     r = await client.patch(
         f"/api/admin/comments/{test_comment.id}",
@@ -136,7 +127,7 @@ async def test_admin_delete_comment_clears_post_caches(
     test_comment: Comment,
     test_post: Post,
 ):
-    detail_key, list_key = await _seed_stale(test_post.slug)
+    detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
     r = await client.delete(f"/api/admin/comments/{test_comment.id}", headers=staff_headers)
     assert r.status_code == 200, r.text
@@ -152,7 +143,7 @@ async def test_comment_like_keeps_post_caches(
     test_post: Post,
 ):
     """点赞数不属于文章响应体，不该顺手清掉整篇文章的展示缓存。"""
-    detail_key, list_key = await _seed_stale(test_post.slug)
+    detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
     r = await client.post(f"/api/comments/{test_comment.id}/like")
     assert r.status_code == 200, r.text

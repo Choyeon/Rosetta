@@ -23,13 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.cache import cache
 from backend.models.blog import Post
-
-
-def _payload(body: dict) -> dict:
-    """兼容统一响应封装：取出真正的业务负载。"""
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 
 def _slug() -> str:

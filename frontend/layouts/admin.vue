@@ -79,7 +79,7 @@ const sidebarNavCollapsed = computed(() =>
 
 <template>
   <div
-    class="admin-shell min-h-screen bg-background font-sans antialiased flex"
+    class="admin-shell min-h-svh bg-background font-sans antialiased flex"
     :class="{ 'admin-collapsed': sidebarCollapsed }"
   >
     <AdminSidebar

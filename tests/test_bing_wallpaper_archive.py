@@ -11,76 +11,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from httpx import AsyncClient
-
-
-@pytest.fixture(autouse=True)
-def _bing_setup(monkeypatch, tmp_path):
-    """OOBE 锁 + 限流打桩：本族端点是公开无鉴权口，套上既有 catch-all 会误判成 429。"""
-    from backend.core import config as _cfg
-    from backend.core import deps as _deps
-    from backend.core.rate_limit import (
-        SENSITIVE_ENDPOINT_RULE,
-        WRITE_ENDPOINT_RULE,
-        rate_limiter,
-    )
-
-    lock_file = tmp_path / ".oobe_complete"
-    cfg_file = tmp_path / "rosetta.json"
-    lock_file.write_text("1", encoding="utf-8")
-    cfg_file.write_text("{}", encoding="utf-8")
-
-    real_base = Path(__file__).resolve().parent.parent
-    real_lock = real_base / ".oobe_complete"
-    real_cfg = real_base / "rosetta.json"
-    prev_lock = real_lock.exists()
-    prev_cfg = real_cfg.exists()
-    prev_lock_text = real_lock.read_text(encoding="utf-8") if prev_lock else None
-    prev_cfg_text = real_cfg.read_text(encoding="utf-8") if prev_cfg else None
-    if not prev_lock:
-        real_lock.write_text("1", encoding="utf-8")
-    if not prev_cfg:
-        real_cfg.write_text("{}", encoding="utf-8")
-
-    monkeypatch.setattr(SENSITIVE_ENDPOINT_RULE, "requests", 10_000)
-    monkeypatch.setattr(WRITE_ENDPOINT_RULE, "requests", 10_000)
-    monkeypatch.setattr(_cfg.settings, "rate_limit_sensitive_requests", 10_000)
-    monkeypatch.setattr(_cfg.settings, "rate_limit_write_requests", 10_000)
-
-    from backend.core.rate_limit import RateLimitResult
-
-    async def _always_allowed(*args, **kwargs):
-        import time
-
-        return RateLimitResult(
-            allowed=True,
-            limit=999_999,
-            remaining=999_999,
-            reset_at=time.time() + 3600,
-            retry_after=0,
-        )
-
-    monkeypatch.setattr(rate_limiter, "check_rate_limit", _always_allowed)
-    monkeypatch.setattr(_deps, "OOBE_LOCK_FILE", lock_file)
-    monkeypatch.setattr(_deps, "CONFIG_FILE", cfg_file)
-
-    yield
-
-    try:
-        if not prev_lock:
-            real_lock.unlink()
-        elif prev_lock_text is not None:
-            real_lock.write_text(prev_lock_text, encoding="utf-8")
-        if not prev_cfg:
-            real_cfg.unlink()
-        elif prev_cfg_text is not None:
-            real_cfg.write_text(prev_cfg_text, encoding="utf-8")
-    except OSError:
-        pass
-
 
 # ==================== 上游与缓存打桩 ====================
 

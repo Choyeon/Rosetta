@@ -22,6 +22,7 @@
 from pathlib import Path
 
 from backend.main import app
+from tests.contract_helpers import source_files
 
 REPO = Path(__file__).resolve().parents[1]
 BACKEND = REPO / "backend"
@@ -49,27 +50,9 @@ BACKEND_GHOST_FILES = (
     "scripts/auto_oobe.py",
 )
 
-_SKIP_DIR_NAMES = {
-    "node_modules",
-    ".output",
-    ".nuxt",
-    "dist",
-    ".cache",
-    "__pycache__",
-    "scripts_tmp",
-}
-_FRONTEND_SUFFIXES = {".ts", ".vue", ".json"}
-
 
 def _frontend_sources() -> list[Path]:
-    out: list[Path] = []
-    for path in FRONTEND.rglob("*"):
-        if path.suffix not in _FRONTEND_SUFFIXES or not path.is_file():
-            continue
-        if _SKIP_DIR_NAMES.intersection(path.relative_to(FRONTEND).parts[:-1]):
-            continue
-        out.append(path)
-    return out
+    return source_files(FRONTEND, {".ts", ".vue", ".json"}, extra_excludes={"scripts_tmp"})
 
 
 def _backend_text(rel: str) -> str:

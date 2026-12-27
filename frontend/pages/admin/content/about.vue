@@ -198,7 +198,7 @@ onMounted(() => {
         <Textarea
           v-if="mode === 'edit'"
           v-model="draft"
-          class="min-h-[26rem] font-mono text-sm leading-relaxed"
+          class="min-h-[26rem] font-mono leading-relaxed"
           :disabled="loading || saving"
           placeholder="<h2>关于本站</h2>&#10;<p>这里写关于页的正文……</p>"
         />

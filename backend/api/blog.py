@@ -37,7 +37,6 @@ from backend.core.cache import (
     make_cache_key,
     namespaced_key,
 )
-from backend.core.concurrency import concurrent_query
 from backend.core.config import settings
 from backend.core.i18n import (
     get_i18n_value,
@@ -45,6 +44,7 @@ from backend.core.i18n import (
 )
 from backend.core.plugin_bus import bus
 from backend.repositories.post import utc_month_range, utc_year_month, utc_year_range
+from backend.repositories.post_queries import post_card_relations, post_engagement_counts
 from backend.services._avatar_helpers import resolved_for_user
 from backend.services.content_renderer import (
     render_content,
@@ -485,19 +485,10 @@ def _build_author_data(author: User | None) -> dict | None:
     }
 
 
-async def _build_post_list_item_from_row(
-    row: tuple,
-    language: str,
+async def _localized_post_item(
+    post: Post, language: str, *, likes_count: int, comments_count: int, visibility: str = "public"
 ) -> PostListItemLocalized:
-    """从查询结果行构建文章列表项（优化版，避免 N+1 查询）。
-
-    注意：列表查询应 defer(Post.content)，reading_time 直接取持久化列。
-    摘要走统一渲染管线（短代码 + ``the_excerpt`` filter），与详情口径一致。
-    """
-    post = row.Post
-    likes_count = row.likes_count or 0
-    comments_count = row.comments_count or 0
-
+    """主列表、搜索和三个推荐入口共用同一份本地化字段及插件渲染管线。"""
     raw_excerpt = get_i18n_value(post.excerpt, language) if post.excerpt else None
     excerpt = await render_excerpt(raw_excerpt, post=post, language=language)
 
@@ -516,7 +507,7 @@ async def _build_post_list_item_from_row(
         else None,
         tags=[TagLocalizedResponse.from_tag(t, language) for t in post.tags],
         status=post.status,
-        visibility=post.visibility or "public",
+        visibility=visibility,
         post_type=post.post_type or "post",
         views=post.views,
         likes_count=likes_count,
@@ -531,36 +522,33 @@ async def _build_post_list_item_from_row(
     )
 
 
+async def _ranked_post_items(
+    db: DB, posts: Sequence[Post], language: str
+) -> list[PostListItemLocalized]:
+    """推荐缓存只有 id，重新读取计数，按原有排名渲染。"""
+    if not posts:
+        return []
+    rows = await db.execute(
+        select(Post.id, *post_engagement_counts()).where(Post.id.in_([p.id for p in posts]))
+    )
+    counts = {pid: (likes, comments) for pid, likes, comments in rows}
+    items = []
+    for post in posts:
+        likes, comments = counts.get(post.id, (0, 0))
+        items.append(
+            await _localized_post_item(post, language, likes_count=likes, comments_count=comments)
+        )
+    return items
+
+
 async def _build_post_list_item(
     post: Post,
-    db: DB,
     language: str,
     *,
-    likes_count: int | None = None,
-    comments_count: int | None = None,
+    likes_count: int,
+    comments_count: int,
 ) -> dict:
-    """从 Post 对象构建文章列表项（用于点赞列表等场景）。
-
-    若传入 ``likes_count`` / ``comments_count`` 则直接使用（批量预取场景），
-    否则回退到当场补查（两条 count，顺序执行）。
-    """
-    from backend.models.blog import Comment, post_likes
-
-    if likes_count is None or comments_count is None:
-        likes_count, comments_count = await concurrent_query(
-            db.scalar(
-                select(func.count()).select_from(post_likes).where(post_likes.c.post_id == post.id)
-            ),
-            db.scalar(
-                select(func.count())
-                .select_from(Comment)
-                .where(Comment.post_id == post.id, Comment.active.is_(True))
-            ),
-        )
-
-    likes_count = likes_count or 0
-    comments_count = comments_count or 0
-
+    """我的点赞沿用独立的字典响应，不附加后台可见性和更新时间等字段。"""
     raw_excerpt = get_i18n_value(post.excerpt, language) if post.excerpt else None
     excerpt = await render_excerpt(raw_excerpt, post=post, language=language)
 
@@ -728,28 +716,13 @@ async def list_posts(
         if cached:
             return cached
 
-    likes_subq = (
-        select(post_likes.c.post_id, func.count().label("count"))
-        .group_by(post_likes.c.post_id)
-        .subquery()
-    )
-
-    comments_subq = (
-        select(Comment.post_id, func.count().label("count"))
-        .where(Comment.active.is_(True))
-        .group_by(Comment.post_id)
-        .subquery()
-    )
-
     # 列表接口不展示正文，defer 大字段减少 DB I/O 与网络传输。
     # 但带 search 时 BM25 重排要读正文（search_rerank），此时不能 defer —— 否则
     # 在事件循环里触发懒加载 → MissingGreenlet → 搜索接口稳定 500。
     # SQLAlchemy 2.0 不允许 undefer 覆盖已声明的 defer，只能在建查询时就不加。
     content_defer = [] if search else [defer(Post.content)]
 
-    # 过滤基查询：仅 Post + 过滤谓词（不含 likes/comments 聚合外连接）。
-    # 计数只走它，避免对两个 GROUP BY 子查询做重复聚合（P2-9）；列表取数再在它之上
-    # 补计数列与加载选项，从而 COUNT 与 SELECT 各算各的、互不拖累。
+    # 分页与搜索共享过滤条件。
     base = select(Post)
 
     if is_admin:
@@ -808,20 +781,27 @@ async def list_posts(
             )
         )
 
-    # 计数：仅统计满足条件的文章数，不重跑 likes/comments 两个 GROUP BY 外连接。
-    count_query = select(func.count()).select_from(base.subquery())
-    total = await db.scalar(count_query) or 0
-
-    # 列表取数：在过滤基查询上补 likes/comments 计数列与加载选项（不含 search 时 defer 正文）。
-    query = (
-        base.add_columns(
-            func.coalesce(likes_subq.c.count, 0).label("likes_count"),
-            func.coalesce(comments_subq.c.count, 0).label("comments_count"),
+    order = _list_order_by(sort_mode)
+    if search:
+        # 先按四语匹配结果计数和排序，仅对前 50～200 个候选加载正文与关联。
+        # 窗口内保留 id 和排序列，避免对全部匹配文章暂存长正文。
+        cap = min(200, max(50, page * page_size * 4))
+        candidates = (
+            base.with_only_columns(Post.id, func.count().over().label("total"))
+            .order_by(*order)
+            .limit(cap)
+            .subquery()
         )
+        query = select(Post, candidates.c.total).join(candidates, Post.id == candidates.c.id)
+    else:
+        # 普通翻页可能越界，单独计数才能在空页也返回正确总数。
+        total = await db.scalar(select(func.count()).select_from(base.subquery())) or 0
+        query = base.offset((page - 1) * page_size).limit(page_size)
+
+    query = (
+        query.add_columns(*post_engagement_counts())
         .options(
-            selectinload(Post.author).selectinload(User.title),
-            selectinload(Post.category),
-            selectinload(Post.tags),
+            *post_card_relations(),
             *content_defer,
             defer(Post.encrypted_content),
             defer(Post.meta_fields),
@@ -829,29 +809,18 @@ async def list_posts(
             defer(Post.meta_description),
             defer(Post.meta_keywords),
         )
-        .outerjoin(likes_subq, Post.id == likes_subq.c.post_id)
-        .outerjoin(comments_subq, Post.id == comments_subq.c.post_id)
+        .order_by(*order)
     )
+    rows = (await db.execute(query)).unique().all()
 
-    if search and total > 0:
-        # —— BM25 搜索重排：粗召回（至少 page*page_size*4，最少 50，上限 200）→ 打分 → 分页切片 ——
+    if search:
         from backend.services.recommendation import RecommendationService
 
-        search_candidates_cap = min(total, max(50, page * page_size * 4))
-        if search_candidates_cap > 200:
-            search_candidates_cap = 200
-
-        # 候选查询已在上面按 search 分支保留正文列（不 defer），
-        # search_rerank 才能安全读取 p.content 而不触发异步懒加载。
-        coarse_q = query.order_by(*_list_order_by(sort_mode)).limit(search_candidates_cap)
-        coarse_result = await db.execute(coarse_q)
-        coarse_rows = coarse_result.unique().all()
-        coarse_posts = [row.Post for row in coarse_rows]
-
+        total = rows[0].total if rows else 0
         rec_svc = RecommendationService(db)
-        scored = await rec_svc.search_rerank(search, coarse_posts, language)
-        # 先按 BM25 分数降序，同分保留原时间新鲜度相对顺序（is_pinned 仍优先——在 coarse_rows 先头保持）
-        row_by_post_id = {row.Post.id: row for row in coarse_rows}
+        scored = await rec_svc.search_rerank(search, [row.Post for row in rows], language)
+        # BM25 同分按置顶、时间排序，仍相同则保留候选顺序。
+        row_by_post_id = {row.Post.id: row for row in rows}
         scored.sort(
             key=lambda pair: (
                 -pair[1],
@@ -864,19 +833,18 @@ async def list_posts(
 
         start = (page - 1) * page_size
         end = start + page_size
-        page_post_rows = [row_by_post_id[p.id] for p, _score in scored[start:end]]
-        items = [await _build_post_list_item_from_row(row, language) for row in page_post_rows]
-    else:
-        query = (
-            query.offset((page - 1) * page_size)
-            .limit(page_size)
-            .order_by(*_list_order_by(sort_mode))
+        rows = [row_by_post_id[p.id] for p, _score in scored[start:end]]
+
+    items = [
+        await _localized_post_item(
+            row.Post,
+            language,
+            likes_count=row.likes_count,
+            comments_count=row.comments_count,
+            visibility=row.Post.visibility or "public",
         )
-
-        result = await db.execute(query)
-        rows = result.unique().all()
-
-        items = [await _build_post_list_item_from_row(row, language) for row in rows]
+        for row in rows
+    ]
 
     response = PaginatedResponse(
         items=items,
@@ -886,12 +854,11 @@ async def list_posts(
         total_pages=math.ceil(total / page_size) if total > 0 else 0,
     )
 
-    ttl_key = "search_results" if search else "post_list"
     if use_cache:
         await cache.set(
             cache_key,
             response.model_dump(mode="json"),
-            CACHE_TTL.get(ttl_key, CACHE_TTL["post_list"]),
+            CACHE_TTL["post_list"],
         )
 
     return response
@@ -936,60 +903,7 @@ async def get_recommended_posts(
         page_size=page_size,
     )
 
-    items = []
-    posts_list = result["items"]
-    # 批量聚合 likes / comments（单次 SQL 汇总，避免逐篇 N+1 查询）
-    ids = [p.id for p in posts_list]
-    if ids:
-        likes_raw = await db.execute(
-            select(post_likes.c.post_id, func.count())
-            .where(post_likes.c.post_id.in_(ids))
-            .group_by(post_likes.c.post_id)
-        )
-        likes_map = {pid: cnt for pid, cnt in likes_raw.fetchall()}
-        comments_raw = await db.execute(
-            select(Comment.post_id, func.count())
-            .where(Comment.post_id.in_(ids), Comment.active.is_(True))
-            .group_by(Comment.post_id)
-        )
-        comments_map = {pid: cnt for pid, cnt in comments_raw.fetchall()}
-    else:
-        likes_map, comments_map = {}, {}
-
-    for post in posts_list:
-        raw_excerpt = get_i18n_value(post.excerpt, language) if post.excerpt else None
-        excerpt = await render_excerpt(raw_excerpt, post=post, language=language)
-
-        items.append(
-            PostListItemLocalized(
-                id=post.id,
-                title=await render_title(
-                    get_i18n_value(post.title, language), post=post, language=language
-                ),
-                subtitle=get_i18n_value(post.subtitle, language) if post.subtitle else None,
-                slug=post.slug,
-                excerpt=excerpt,
-                cover_image=post.cover_image,
-                author=_build_author_data(post.author),
-                category=CategoryLocalizedResponse.from_category(post.category, language)
-                if post.category
-                else None,
-                tags=[TagLocalizedResponse.from_tag(t, language) for t in post.tags],
-                status=post.status,
-                post_type=post.post_type or "post",
-                views=post.views,
-                likes_count=likes_map.get(post.id, 0),
-                comments_count=comments_map.get(post.id, 0),
-                is_pinned=post.is_pinned,
-                created_at=post.created_at,
-                published_at=post.published_at,
-                updated_at=post.updated_at,
-                reading_time=post.reading_time or 1,
-                **post_media_flags(post),
-                **post_access_flags(post),
-            )
-        )
-
+    items = await _ranked_post_items(db, result["items"], language)
     return PaginatedResponse(
         items=[item.model_dump() for item in items],
         total=result["total"],
@@ -1020,60 +934,7 @@ async def get_similar_posts(
     service = RecommendationService(db)
     posts = await service.get_similar_posts(post_id=post_id, limit=limit)
 
-    items = []
-    # 批量聚合 likes / comments（单次 SQL 汇总，避免逐篇 N+1 查询）
-    ids = [p.id for p in posts]
-    if ids:
-        likes_raw = await db.execute(
-            select(post_likes.c.post_id, func.count())
-            .where(post_likes.c.post_id.in_(ids))
-            .group_by(post_likes.c.post_id)
-        )
-        likes_map = {pid: cnt for pid, cnt in likes_raw.fetchall()}
-        comments_raw = await db.execute(
-            select(Comment.post_id, func.count())
-            .where(Comment.post_id.in_(ids), Comment.active.is_(True))
-            .group_by(Comment.post_id)
-        )
-        comments_map = {pid: cnt for pid, cnt in comments_raw.fetchall()}
-    else:
-        likes_map, comments_map = {}, {}
-
-    for post in posts:
-        raw_excerpt = get_i18n_value(post.excerpt, language) if post.excerpt else None
-        excerpt = await render_excerpt(raw_excerpt, post=post, language=language)
-
-        items.append(
-            PostListItemLocalized(
-                id=post.id,
-                title=await render_title(
-                    get_i18n_value(post.title, language), post=post, language=language
-                ),
-                subtitle=get_i18n_value(post.subtitle, language) if post.subtitle else None,
-                slug=post.slug,
-                excerpt=excerpt,
-                cover_image=post.cover_image,
-                author=_build_author_data(post.author),
-                category=CategoryLocalizedResponse.from_category(post.category, language)
-                if post.category
-                else None,
-                tags=[TagLocalizedResponse.from_tag(t, language) for t in post.tags],
-                status=post.status,
-                post_type=post.post_type or "post",
-                views=post.views,
-                likes_count=likes_map.get(post.id, 0),
-                comments_count=comments_map.get(post.id, 0),
-                is_pinned=post.is_pinned,
-                created_at=post.created_at,
-                published_at=post.published_at,
-                updated_at=post.updated_at,
-                reading_time=post.reading_time or 1,
-                **post_media_flags(post),
-                **post_access_flags(post),
-            )
-        )
-
-    return items
+    return await _ranked_post_items(db, posts, language)
 
 
 @router.get(
@@ -1096,58 +957,7 @@ async def list_hot_posts(
     service = RecommendationService(db)
     posts = await service.get_hot_posts(limit=limit, days=days)
 
-    # 批量聚合 likes / comments（推荐服务没返回这些，单次 SQL 汇总即可）
-    ids = [p.id for p in posts]
-    if ids:
-        likes_raw = await db.execute(
-            select(post_likes.c.post_id, func.count())
-            .where(post_likes.c.post_id.in_(ids))
-            .group_by(post_likes.c.post_id)
-        )
-        likes_map = {pid: cnt for pid, cnt in likes_raw.fetchall()}
-        comments_raw = await db.execute(
-            select(Comment.post_id, func.count())
-            .where(Comment.post_id.in_(ids), Comment.active.is_(True))
-            .group_by(Comment.post_id)
-        )
-        comments_map = {pid: cnt for pid, cnt in comments_raw.fetchall()}
-    else:
-        likes_map, comments_map = {}, {}
-
-    items: list[PostListItemLocalized] = []
-    for post in posts:
-        raw_excerpt = get_i18n_value(post.excerpt, language) if post.excerpt else None
-        excerpt = await render_excerpt(raw_excerpt, post=post, language=language)
-        items.append(
-            PostListItemLocalized(
-                id=post.id,
-                title=await render_title(
-                    get_i18n_value(post.title, language), post=post, language=language
-                ),
-                subtitle=get_i18n_value(post.subtitle, language) if post.subtitle else None,
-                slug=post.slug,
-                excerpt=excerpt,
-                cover_image=post.cover_image,
-                author=_build_author_data(post.author),
-                category=CategoryLocalizedResponse.from_category(post.category, language)
-                if post.category
-                else None,
-                tags=[TagLocalizedResponse.from_tag(t, language) for t in post.tags],
-                status=post.status,
-                post_type=post.post_type or "post",
-                views=post.views,
-                likes_count=int(likes_map.get(post.id, 0) or 0),
-                comments_count=int(comments_map.get(post.id, 0) or 0),
-                is_pinned=post.is_pinned,
-                created_at=post.created_at,
-                published_at=post.published_at,
-                updated_at=post.updated_at,
-                reading_time=post.reading_time or 1,
-                **post_media_flags(post),
-                **post_access_flags(post),
-            )
-        )
-    return items
+    return await _ranked_post_items(db, posts, language)
 
 
 @router.get(
@@ -1271,16 +1081,9 @@ async def get_post(
         cached = await cache.get(cache_key)
         if isinstance(cached, dict) and cached.get("id") is not None:
             post_id = cached["id"]
-            likes_count, comments_count = await concurrent_query(
-                db.scalar(
-                    select(func.count())
-                    .select_from(post_likes)
-                    .where(post_likes.c.post_id == post_id)
-                ),
-                db.scalar(
-                    select(func.count()).where(Comment.post_id == post_id, Comment.active.is_(True))
-                ),
-            )
+            likes_count, comments_count = (
+                await db.execute(select(*post_engagement_counts(post_id)))
+            ).one()
             await db.execute(
                 update(Post)
                 .where(Post.id == post_id)
@@ -1293,11 +1096,7 @@ async def get_post(
             return result
 
     def _build_query(by_id: bool):
-        stmt = select(Post).options(
-            selectinload(Post.author).selectinload(User.title),
-            selectinload(Post.category),
-            selectinload(Post.tags),
-        )
+        stmt = select(Post).options(*post_card_relations())
         if by_id:
             return stmt.where(Post.id == int(slug))
         return stmt.where(Post.slug == slug)
@@ -1397,14 +1196,7 @@ async def get_post(
     _meta_fields = post.meta_fields if isinstance(post.meta_fields, dict) else None
     _reading_time = post.reading_time
 
-    # 补查点赞数和评论数（两条 count 顺序执行）
-    likes_count, comments_count = await concurrent_query(
-        db.scalar(select(func.count()).select_from(post_likes).where(post_likes.c.post_id == _id)),
-        db.scalar(select(func.count()).where(Comment.post_id == _id, Comment.active.is_(True))),
-    )
-
-    likes_count = likes_count or 0
-    comments_count = comments_count or 0
+    likes_count, comments_count = (await db.execute(select(*post_engagement_counts(_id)))).one()
 
     # 所属系列简报：详情页的系列卡片读这一段，而那张卡是公开页 /series 在站内唯一的入口
     # （此前全站没有任何指向 /series/** 的 href，页面只能从 sitemap 被发现）。
@@ -1643,13 +1435,7 @@ async def create_post(
     await invalidate_post_aggregate_caches()
 
     result = await db.execute(
-        select(Post)
-        .options(
-            selectinload(Post.author).selectinload(User.title),
-            selectinload(Post.category),
-            selectinload(Post.tags),
-        )
-        .where(Post.id == post.id)
+        select(Post).options(*post_card_relations()).where(Post.id == post.id)
     )
     post = result.scalar_one()
 
@@ -1877,28 +1663,10 @@ async def update_post(
     await invalidate_cache("posts")
     await invalidate_post_aggregate_caches()
 
-    likes_count = (
-        await db.scalar(
-            select(func.count()).select_from(post_likes).where(post_likes.c.post_id == post.id)
-        )
-        or 0
-    )
-
-    comments_count = (
-        await db.scalar(
-            select(func.count()).where(Comment.post_id == post.id, Comment.active.is_(True))
-        )
-        or 0
-    )
+    likes_count, comments_count = (await db.execute(select(*post_engagement_counts(post.id)))).one()
 
     result = await db.execute(
-        select(Post)
-        .options(
-            selectinload(Post.author).selectinload(User.title),
-            selectinload(Post.category),
-            selectinload(Post.tags),
-        )
-        .where(Post.id == post_id)
+        select(Post).options(*post_card_relations()).where(Post.id == post_id)
     )
     post = result.scalar_one()
 
@@ -3179,13 +2947,7 @@ async def get_post_by_id(
     language = get_language_from_request(request, lang)
 
     result = await db.execute(
-        select(Post)
-        .options(
-            selectinload(Post.author).selectinload(User.title),
-            selectinload(Post.category),
-            selectinload(Post.tags),
-        )
-        .where(Post.id == post_id)
+        select(Post).options(*post_card_relations()).where(Post.id == post_id)
     )
     post = result.scalar_one_or_none()
 
@@ -3220,19 +2982,7 @@ async def get_post_by_id(
         else:
             can_access_content = False
 
-    likes_count = (
-        await db.scalar(
-            select(func.count()).select_from(post_likes).where(post_likes.c.post_id == post.id)
-        )
-        or 0
-    )
-
-    comments_count = (
-        await db.scalar(
-            select(func.count()).where(Comment.post_id == post.id, Comment.active.is_(True))
-        )
-        or 0
-    )
+    likes_count, comments_count = (await db.execute(select(*post_engagement_counts(post.id)))).one()
 
     raw_content = "" if not can_access_content else get_i18n_value(post.content, language)
     raw_excerpt = get_i18n_value(post.excerpt, language) if post.excerpt else None
@@ -3404,12 +3154,8 @@ async def get_my_likes(
     total = await db.scalar(count_query) or 0
 
     query = (
-        select(Post)
-        .options(
-            selectinload(Post.author).selectinload(User.title),
-            selectinload(Post.category),
-            selectinload(Post.tags),
-        )
+        select(Post, *post_engagement_counts())
+        .options(*post_card_relations())
         .join(post_likes, Post.id == post_likes.c.post_id)
         .where(post_likes.c.user_id == current_user.id)
         .order_by(Post.created_at.desc())
@@ -3417,36 +3163,15 @@ async def get_my_likes(
         .limit(page_size)
     )
     result = await db.execute(query)
-    posts = result.scalars().unique().all()
-
-    # 批量预取点赞数 / 评论数，避免循环内 N+1 查询
-    ids = [p.id for p in posts]
-    if ids:
-        likes_raw = await db.execute(
-            select(post_likes.c.post_id, func.count())
-            .where(post_likes.c.post_id.in_(ids))
-            .group_by(post_likes.c.post_id)
-        )
-        likes_map = {pid: cnt for pid, cnt in likes_raw.fetchall()}
-        comments_raw = await db.execute(
-            select(Comment.post_id, func.count())
-            .where(Comment.post_id.in_(ids), Comment.active.is_(True))
-            .group_by(Comment.post_id)
-        )
-        comments_map = {pid: cnt for pid, cnt in comments_raw.fetchall()}
-    else:
-        likes_map, comments_map = {}, {}
-
-    items = []
-    for post in posts:
-        item = await _build_post_list_item(
+    items = [
+        await _build_post_list_item(
             post,
-            db,
             language,
-            likes_count=likes_map.get(post.id, 0),
-            comments_count=comments_map.get(post.id, 0),
+            likes_count=likes,
+            comments_count=comments,
         )
-        items.append(item)
+        for post, likes, comments in result
+    ]
 
     return PaginatedResponse(
         items=items,

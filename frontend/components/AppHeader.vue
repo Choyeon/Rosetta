@@ -232,12 +232,12 @@ const handleSearchClick = () => go('/search')
     :class="headerClass"
   >
     <div
-      class="container mx-auto flex items-center justify-between gap-4 h-16"
+      class="container mx-auto flex items-center justify-between gap-2 sm:gap-4 h-16"
     >
       <NuxtLink
         :to="localeHref('/')"
         data-navbar="brand"
-        class="flex items-center gap-2 font-display font-bold tracking-tight min-w-0 shrink-0 text-lg sm:text-xl"
+        class="flex items-center gap-2 font-display font-bold tracking-tight min-w-0 lg:shrink-0 text-lg sm:text-xl"
       >
         <img
           :src="brandLogo"
@@ -245,7 +245,7 @@ const handleSearchClick = () => go('/search')
           data-navbar="brand-logo"
           width="112"
           height="28"
-          class="h-7 w-auto object-contain shrink-0"
+          class="h-7 w-auto max-w-20 sm:max-w-28 object-contain shrink-0"
         >
         <span
           class="whitespace-nowrap overflow-hidden text-ellipsis max-w-[40vw] sm:max-w-[46vw] md:max-w-[50vw]"
@@ -270,7 +270,7 @@ const handleSearchClick = () => go('/search')
           :aria-current="isActive(item.to) ? 'page' : undefined"
           :class="[
             'shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-md transition-colors hover:bg-accent hover:text-accent-foreground',
-            isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-foreground/60 hover:text-foreground'
+            isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground'
           ]"
         >
           <span class="inline-flex items-center gap-1.5">
@@ -300,7 +300,7 @@ const handleSearchClick = () => go('/search')
             :class="[
               'hidden shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-md transition-colors hover:bg-accent hover:text-accent-foreground 2xl:inline-flex',
               item.depth > 0 ? 'pl-2 border-l border-border/60 rounded-l-none' : '',
-              isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-foreground/60 hover:text-foreground'
+              isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground'
             ]"
           >
             <span class="inline-flex items-center gap-1.5">
@@ -332,7 +332,7 @@ const handleSearchClick = () => go('/search')
                 :class="[
                   'inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-3 py-2 text-sm font-medium rounded-md transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer',
                   flatOverflowAtWide ? '2xl:hidden' : '',
-                  moreActive ? 'bg-accent text-accent-foreground' : 'text-foreground/60 hover:text-foreground'
+                  moreActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground'
                 ]"
               >
                 {{ t('nav.more') }}
@@ -546,7 +546,7 @@ const handleSearchClick = () => go('/search')
                 </SheetTitle>
                 <NuxtLink
                   :to="localeHref('/')"
-                  class="flex items-center gap-2 font-display text-xl font-bold tracking-tight"
+                  class="flex items-center gap-2 font-display text-xl font-bold tracking-tight wrap-anywhere"
                 >
                   <img
                     :src="brandLogo"
@@ -576,7 +576,7 @@ const handleSearchClick = () => go('/search')
                     :class="[
                       'px-3 py-2.5 text-sm font-medium rounded-md transition-colors hover:bg-accent hover:text-accent-foreground',
                       item.depth > 0 ? 'pl-7' : '',
-                      isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-foreground/60 hover:text-foreground'
+                      isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground'
                     ]"
                   >
                     <span class="inline-flex items-center gap-1.5">

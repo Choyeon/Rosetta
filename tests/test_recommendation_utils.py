@@ -106,6 +106,15 @@ def test_cosine_similarity_orthogonal():
     assert compute_cosine_similarity(tf_a, tf_b, idf) == 0.0
 
 
+def test_cosine_includes_nonshared_dimensions_in_both_norms():
+    """加权后两向量为 (3, 4, 0) 与 (0, 4, 3)，未声明 IDF 的项不计分。"""
+    left = Counter({"a": 3, "b": 2})
+    right = Counter({"b": 2, "c": 1, "missing": 4})
+    idf = {"a": 1.0, "b": 2.0, "c": 3.0}
+    assert compute_cosine_similarity(left, right, idf) == 16 / 25
+    assert compute_cosine_similarity(right, left, idf) == 16 / 25
+
+
 def test_cosine_similarity_zero_idf():
     tf_a = Counter({"hello": 1})
     tf_b = Counter({"hello": 1})

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.main import app
+from tests.contract_helpers import api_operations
 
 REPO = Path(__file__).resolve().parents[1]
 PAGE = REPO / "frontend" / "pages" / "activity.vue"
@@ -50,18 +50,6 @@ FRONTEND_CONSUMED: list[tuple[str, str, str]] = [
 INTENTIONALLY_UNUSED = [
     "PUT /api/admin/activities/{activity_id}/toggle",
 ]
-
-_VERBS = ("get", "post", "put", "patch", "delete")
-
-
-def _operations() -> set[str]:
-    spec = app.openapi()
-    out: set[str] = set()
-    for path, item in spec["paths"].items():
-        for verb in _VERBS:
-            if item.get(verb) is not None:
-                out.add(f"{verb.upper()} {path}")
-    return out
 
 
 def _frontend_text(which: str) -> str:
@@ -97,7 +85,7 @@ def test_admin_row_switch_writes_the_explicit_value_not_the_flip():
 @pytest.mark.parametrize(("operation", "literal", "where"), FRONTEND_CONSUMED)
 def test_activity_operation_exists_and_has_a_frontend_call_site(operation, literal, where):
     """端点存在（router 没掉线、路径没改名），且前端有对应的字面量调用点。"""
-    ops = _operations()
+    ops = api_operations()
     assert operation in ops, f"后端已无 {operation}；前端消费点需要同步撤销"
     assert literal in _frontend_text(where), f"{where} 里找不到 {operation} 的调用字面量 {literal}"
 
@@ -105,7 +93,7 @@ def test_activity_operation_exists_and_has_a_frontend_call_site(operation, liter
 @pytest.mark.parametrize("operation", INTENTIONALLY_UNUSED)
 def test_unused_operations_are_documented_as_a_decision(operation):
     """toggle 仍是后端能力，但覆盖度文档必须写明这是决定而不是缺口。"""
-    assert operation in _operations(), f"{operation} 已从后端消失，文档记录可以一并撤掉"
+    assert operation in api_operations(), f"{operation} 已从后端消失，文档记录可以一并撤掉"
     verb, path = operation.split(" ", 1)
     assert path in COVERAGE_DOC.read_text(encoding="utf-8"), (
         f"{verb} {path} 未在 frontend/docs/API_COVERAGE.md 记录为刻意不消费"

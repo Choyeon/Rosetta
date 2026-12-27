@@ -46,13 +46,15 @@ function getKey(row: T): string | number {
   return row[props.rowKey] as unknown as string | number
 }
 
+// 行样式、复选框与全选共享同一份索引，不在每个单元格线性扫描已选列表。
+const selectedKeys = computed(() => new Set(props.selectedIds))
 function isSelected(row: T): boolean {
-  return props.selectedIds.includes(getKey(row))
+  return selectedKeys.value.has(getKey(row))
 }
 
 function toggleRow(row: T, checked: boolean) {
   const key = getKey(row)
-  const next = new Set(props.selectedIds)
+  const next = new Set(selectedKeys.value)
   if (checked) next.add(key)
   else next.delete(key)
   emit('update:selectedIds', Array.from(next))
@@ -73,11 +75,15 @@ const alignClass: Record<string, string> = {
 </script>
 
 <template>
-  <Table :class="tableClass">
+  <Table
+    :class="tableClass"
+    :aria-busy="loading"
+  >
     <TableHeader>
       <TableRow :class="cn('hover:bg-transparent bg-muted/30', headerClass)">
         <TableHead
           v-if="selectable"
+          scope="col"
           class="w-10"
         >
           <Checkbox
@@ -88,13 +94,15 @@ const alignClass: Record<string, string> = {
         <TableHead
           v-for="col in columns"
           :key="col.key"
-          :class="cn('text-[11px] uppercase tracking-wider', col.align && alignClass[col.align], col.class)"
+          scope="col"
+          :class="cn('text-xs font-semibold tracking-wide', col.align && alignClass[col.align], col.class)"
         >
           {{ col.title }}
         </TableHead>
         <TableHead
           v-if="$slots.actions"
-          class="w-36 text-right text-[11px] uppercase tracking-wider"
+          scope="col"
+          class="w-36 text-right text-xs font-semibold tracking-wide"
         >
           操作
         </TableHead>
@@ -105,6 +113,7 @@ const alignClass: Record<string, string> = {
       <TableRow
         v-for="n in loading ? skeletonRows : 0"
         :key="`skeleton-${n}`"
+        aria-hidden="true"
         class="hover:bg-transparent"
       >
         <TableCell v-if="selectable">
@@ -131,8 +140,14 @@ const alignClass: Record<string, string> = {
           class="h-40 text-center"
         >
           <slot name="empty">
-            <div class="flex flex-col items-center justify-center gap-2 text-muted-foreground">
-              <Inbox class="size-8" />
+            <div
+              role="status"
+              class="flex flex-col items-center justify-center gap-3 text-muted-foreground"
+            >
+              <Inbox
+                class="size-8"
+                aria-hidden="true"
+              />
               <span class="text-sm">暂无数据</span>
             </div>
           </slot>

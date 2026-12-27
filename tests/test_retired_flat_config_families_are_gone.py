@@ -27,6 +27,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from backend.main import app
+from tests.contract_helpers import config_sources
 
 REPO = Path(__file__).resolve().parents[1]
 BACKEND = REPO / "backend"
@@ -90,29 +91,6 @@ DEAD_ENVS = tuple(key.upper() for key in DEAD_KEYS)
 
 # 前端若要"真的实现"这几族，必然出现的运行时名字；零命中即"没有实现"的证据
 FRONTEND_RUNTIME_TOKENS = ("aplayer", "metingjs", "meting-api", "spine-", "sakura-canvas")
-
-_SKIP_DIR_NAMES = {
-    "node_modules",
-    ".output",
-    ".nuxt",
-    "dist",
-    ".cache",
-    "__pycache__",
-    "scripts_tmp",
-    "docs",
-}
-_SOURCE_SUFFIXES = {".ts", ".vue", ".json", ".py"}
-
-
-def _sources(root: Path) -> list[Path]:
-    out: list[Path] = []
-    for path in root.rglob("*"):
-        if path.suffix not in _SOURCE_SUFFIXES or not path.is_file():
-            continue
-        if _SKIP_DIR_NAMES.intersection(path.relative_to(root).parts[:-1]):
-            continue
-        out.append(path)
-    return out
 
 
 def _backend_text(rel: str) -> str:
@@ -178,7 +156,7 @@ def test_front_end_has_no_consumer_or_runtime():
     key_pat = re.compile(rf"\b({'|'.join(DEAD_KEYS)})\b")
     key_hits: list[str] = []
     runtime_hits: list[str] = []
-    for path in _sources(FRONTEND):
+    for path in config_sources(FRONTEND):
         body = path.read_text(encoding="utf-8", errors="ignore")
         if key_pat.search(body):
             key_hits.append(path.relative_to(REPO).as_posix())

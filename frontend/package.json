@@ -8,7 +8,7 @@
     "dev:all": "pwsh -NoProfile -NoLogo -ExecutionPolicy Bypass -File ../dev.ps1",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "lint": "eslint .",
+    "lint": "node scripts/gen-lucide-ssr-shim.mjs --check && eslint .",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
     "test:watch": "vitest",

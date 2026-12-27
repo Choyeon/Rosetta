@@ -8,98 +8,9 @@ Task 9 配套测试：
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
-
-
-@pytest_asyncio.fixture(autouse=True)
-async def _task9_setup(monkeypatch, tmp_path):
-    """每用例前：标记 OOBE 已完成，放宽速率限制，清理内存存储"""
-    from backend.core import config as _cfg
-    from backend.core import deps as _deps
-    from backend.core.rate_limit import (
-        SENSITIVE_ENDPOINT_RULE,
-        WRITE_ENDPOINT_RULE,
-        rate_limiter,
-    )
-
-    lock_file = tmp_path / ".oobe_complete"
-    cfg_file = tmp_path / "rosetta.json"
-    lock_file.write_text("1", encoding="utf-8")
-    cfg_file.write_text("{}", encoding="utf-8")
-
-    real_base = Path(__file__).resolve().parent.parent
-    real_lock = real_base / ".oobe_complete"
-    real_cfg = real_base / "rosetta.json"
-    _prev_lock: bool = real_lock.exists()
-    _prev_cfg: bool = real_cfg.exists()
-    _prev_lock_text = real_lock.read_text(encoding="utf-8") if _prev_lock else None
-    _prev_cfg_text = real_cfg.read_text(encoding="utf-8") if _prev_cfg else None
-    if not _prev_lock:
-        try:
-            real_lock.write_text("1", encoding="utf-8")
-        except Exception:
-            pass
-    if not _prev_cfg:
-        try:
-            real_cfg.write_text("{}", encoding="utf-8")
-        except Exception:
-            pass
-
-    try:
-        rate_limiter._memory_store.clear()
-    except Exception:
-        pass
-    monkeypatch.setattr(SENSITIVE_ENDPOINT_RULE, "requests", 10_000)
-    monkeypatch.setattr(WRITE_ENDPOINT_RULE, "requests", 10_000)
-    monkeypatch.setattr(_cfg.settings, "rate_limit_sensitive_requests", 10_000)
-    monkeypatch.setattr(_cfg.settings, "rate_limit_write_requests", 10_000)
-    from backend.core.rate_limit import RateLimitResult
-
-    async def _always_allowed_check(*args, **kwargs):
-        import time
-
-        return RateLimitResult(
-            allowed=True,
-            limit=999_999,
-            remaining=999_999,
-            reset_at=time.time() + 3600,
-            retry_after=0,
-        )
-
-    monkeypatch.setattr(rate_limiter, "check_rate_limit", _always_allowed_check)
-    monkeypatch.setattr(_deps, "OOBE_LOCK_FILE", lock_file)
-    monkeypatch.setattr(_deps, "CONFIG_FILE", cfg_file)
-
-    yield
-
-    try:
-        if not _prev_lock:
-            try:
-                real_lock.unlink()
-            except Exception:
-                pass
-        else:
-            try:
-                real_lock.write_text(_prev_lock_text, encoding="utf-8")
-            except Exception:
-                pass
-        if not _prev_cfg:
-            try:
-                real_cfg.unlink()
-            except Exception:
-                pass
-        else:
-            try:
-                real_cfg.write_text(_prev_cfg_text, encoding="utf-8")
-            except Exception:
-                pass
-    except Exception:
-        pass
 
 
 class TestBingWallpaperProxy:

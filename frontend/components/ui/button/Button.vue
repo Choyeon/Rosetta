@@ -15,7 +15,7 @@ interface Props {
   asChild?: boolean
   variant?: ButtonVariants['variant']
   size?: ButtonVariants['size']
-  /** className 等价于 class；别名避开 TS 模板解析歧义（`class` 是保留字） */
+  class?: HTMLAttributes['class']
   className?: HTMLAttributes['class']
   disabled?: boolean
   type?: 'button' | 'submit' | 'reset'
@@ -27,20 +27,20 @@ const props = withDefaults(defineProps<Props>(), {
   type: 'button'
 })
 
-const attrs = useAttrs()
+// class 由 cn 合并一次。其余属性只透传给普通按钮，asChild 保持原插槽。
+defineOptions({ inheritAttrs: false })
 </script>
 
 <template>
   <!-- asChild=true：简单透传 slot，不做任何 VNode 改写，无副作用 -->
   <slot v-if="asChild" />
-  <!-- 普通按钮：动态组件 + v-bind="attrs"（事件/属性全部透传） -->
   <component
     :is="as"
     v-else
     :type="as === 'button' ? type : undefined"
     :disabled="disabled"
-    :class="cn(buttonVariants({ variant: props.variant, size: props.size }), props.className, attrs.class)"
-    v-bind="attrs"
+    :class="cn(buttonVariants({ variant, size }), props.className, props.class)"
+    v-bind="$attrs"
   >
     <slot />
   </component>

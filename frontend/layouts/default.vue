@@ -178,7 +178,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 
     <main
       id="main"
-      class="flex-1"
+      class="w-full min-w-0 flex-1"
     >
       <slot />
     </main>

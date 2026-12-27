@@ -32,6 +32,7 @@ from backend.models.blog import Post
 
 # 项目用 backend.utils.compat.UTC：运行时是 Python 3.10，datetime.UTC 要 3.11+ 才有
 from backend.utils.compat import UTC
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 BOOK_FIELDS = [
     {"key": "author", "label": "作者", "field_type": "text", "required": True},
@@ -45,12 +46,6 @@ BOOK_FIELDS = [
     {"key": "notes", "label": "笔记", "field_type": "markdown"},
     {"key": "summary", "label": "简介", "field_type": "textarea"},
 ]
-
-
-def _payload(body: dict) -> dict:
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
 
 
 def _key(prefix: str = "book") -> str:

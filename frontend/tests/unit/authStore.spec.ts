@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { Storage } from 'happy-dom'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 
@@ -34,11 +35,14 @@ function httpError(status: number, data?: unknown) {
 beforeEach(() => {
   vi.clearAllMocks()
   setActivePinia(createPinia())
-  localStorage.clear()
+  // Node 26 的全局 Web Storage 可能未配置，显式使用本用例的 happy-dom 存储。
+  vi.stubGlobal('localStorage', new Storage())
   delete (window as unknown as { __NUXT_HYDRATED__?: boolean }).__NUXT_HYDRATED__
   mocks.nuxtApp.payload = { serverRendered: true }
   mocks.fetchMock.mockResolvedValue({ id: 1, username: 'admin', role: 'admin' })
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('stores/auth 认证状态契约', () => {
   it('setTokens / clearTokens 同步 localStorage 持久化', () => {

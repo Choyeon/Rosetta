@@ -21,6 +21,7 @@
 from pathlib import Path
 
 from backend.main import app
+from tests.contract_helpers import config_sources
 
 REPO = Path(__file__).resolve().parents[1]
 BACKEND = REPO / "backend"
@@ -66,30 +67,6 @@ BACKEND_GHOST_FILES = (
     "api/oobe.py",
 )
 
-_SKIP_DIR_NAMES = {
-    "node_modules",
-    ".output",
-    ".nuxt",
-    "dist",
-    ".cache",
-    "__pycache__",
-    "scripts_tmp",
-    "docs",
-}
-_SOURCE_SUFFIXES = {".ts", ".vue", ".json", ".py"}
-
-
-def _sources(root: Path) -> list[Path]:
-    """源码面（不含 docs/：退役记录本身要点名这些 provider，那是给人读的账，不是能力声明）。"""
-    out: list[Path] = []
-    for path in root.rglob("*"):
-        if path.suffix not in _SOURCE_SUFFIXES or not path.is_file():
-            continue
-        if _SKIP_DIR_NAMES.intersection(path.relative_to(root).parts[:-1]):
-            continue
-        out.append(path)
-    return out
-
 
 def _backend_text(rel: str) -> str:
     return (BACKEND / rel).read_text(encoding="utf-8")
@@ -109,7 +86,7 @@ def test_ghost_keys_are_gone_from_request_and_response_models():
             assert key not in model.model_fields, f"{key} {why}"
 
 
-def test_ghost_keys_are_gone_from_backend_sources():
+def test_ghost_keys_are_gone_from_backendconfig_sources():
     for rel in BACKEND_GHOST_FILES:
         text = _backend_text(rel)
         for key in GHOST_KEYS:
@@ -130,7 +107,7 @@ def test_ghost_providers_have_no_front_end_renderer():
     """这族当初就该删的理由：前端从没渲染过任何一个 provider，翻开关看不出区别。"""
     hits = [
         path.relative_to(REPO).as_posix()
-        for path in _sources(FRONTEND)
+        for path in config_sources(FRONTEND)
         if any(
             name in path.read_text(encoding="utf-8", errors="ignore").lower()
             for name in PROVIDER_NAMES

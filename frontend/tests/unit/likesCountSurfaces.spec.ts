@@ -2,7 +2,7 @@
  * 「点赞数」在卡片族可见（批次 #142）。
  *
  * 这一族的缺陷形状是「写口 → 存储 → 响应模型 → 消费方」的最后一断：
- * `likes_count` 早就由列表口聚合进载荷（`blog.py` 的 `likes_map` /
+ * `likes_count` 早就由列表口聚合进载荷（`blog.py` 的文章列表投影 /
  * `schemas/activity.py` 的 `from_activity`），`PostCard` 与首页动态侧栏也都在
  * props 接口里声明了它，但两个模板从来没引用过一次——读者在卡片上能看到浏览数、
  * 评论数、阅读分钟数，唯独看不到这篇文章被点了几次赞。
@@ -47,7 +47,7 @@ describe('文章卡片（PostCard）', () => {
   })
 
   it('后端列表口确实把 likes_count 放进载荷（消费方读得到才有意义）', () => {
-    expect(blogApi).toContain('likes_count=likes_map.get(post.id, 0)')
+    expect(blogApi).toMatch(/PostListItemLocalized\([\s\S]*?\blikes_count=\w+,/)
   })
 })
 

@@ -22,7 +22,7 @@ import logging
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload
 
 from backend.core.auth import CurrentStaff
 from backend.core.cache import cache, make_cache_key
@@ -107,15 +107,18 @@ def _photo_payload(photo: Photo) -> dict:
     }
 
 
-async def _refresh_photo_count(db: DB, album_id: int) -> None:
-    """刷新相册 photo_count 字段"""
-    count = await db.scalar(
-        select(func.count()).select_from(Photo).where(Photo.album_id == album_id)
+async def _refresh_photo_counts(db: DB, album_ids: set[int]) -> None:
+    """只重算受影响相册。外连接保留已删空相册，count(id) 只计真实照片。"""
+    stmt = (
+        select(Album, func.count(Photo.id))
+        .options(load_only(Album.id, Album.photo_count))
+        .outerjoin(Photo, Photo.album_id == Album.id)
+        .where(Album.id.in_(album_ids))
+        .group_by(Album.id, Album.photo_count)
     )
-    album = await db.get(Album, album_id)
-    if album:
-        album.photo_count = count or 0
-        await db.flush()
+    for album, count in await db.execute(stmt):
+        album.photo_count = count
+    await db.flush()
 
 
 async def _fallback_cover_map(db: DB, albums: list[Album]) -> dict[int, str]:
@@ -463,7 +466,7 @@ async def admin_create_photo(
     db.add(photo)
     await db.flush()
     await db.refresh(photo)
-    await _refresh_photo_count(db, data.album_id)
+    await _refresh_photo_counts(db, {data.album_id})
     await cache.delete_pattern(make_cache_key("gallery", "*"))
     _purge_frontend(f"新增照片 {photo.id}")
     await bus.do_action("photo.created", photo, webhook_payload=_photo_payload(photo))
@@ -501,11 +504,7 @@ async def admin_update_photo(
     apply_partial_update(photo, update_data)
     await db.flush()
     await db.refresh(photo)
-    if data.album_id is not None and data.album_id != old_album_id:
-        await _refresh_photo_count(db, old_album_id)
-        await _refresh_photo_count(db, photo.album_id)
-    else:
-        await _refresh_photo_count(db, photo.album_id)
+    await _refresh_photo_counts(db, {old_album_id, photo.album_id})
     await cache.delete_pattern(make_cache_key("gallery", "*"))
     _purge_frontend(f"更新照片 {photo_id}")
     await bus.do_action("photo.updated", photo, webhook_payload=_photo_payload(photo))
@@ -543,9 +542,7 @@ async def admin_delete_photos_batch(
     found_ids = [row.id for row in rows]
     album_ids = {row.album_id for row in rows}
     await db.execute(delete(Photo).where(Photo.id.in_(found_ids)))
-    for album_id in album_ids:
-        await _refresh_photo_count(db, album_id)
-    await db.flush()
+    await _refresh_photo_counts(db, album_ids)
     await cache.delete_pattern(make_cache_key("gallery", "*"))
     _purge_frontend(f"批量删除照片 {len(found_ids)} 张")
 
@@ -589,7 +586,7 @@ async def admin_delete_photo(
     album_id = photo.album_id
     payload = _photo_payload(photo)
     await db.delete(photo)
-    await _refresh_photo_count(db, album_id)
+    await _refresh_photo_counts(db, {album_id})
     await cache.delete_pattern(make_cache_key("gallery", "*"))
     _purge_frontend(f"删除照片 {photo_id}")
     await bus.do_action("photo.deleted", photo, webhook_payload=payload)

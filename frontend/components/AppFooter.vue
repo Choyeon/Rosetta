@@ -380,12 +380,12 @@ const handleSetLocale = async (code: string) => {
     class="border-t bg-muted/30"
   >
     <div class="container mx-auto py-12 md:py-16">
-      <div class="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-12">
+      <div class="grid grid-cols-1 gap-x-8 gap-y-8 md:grid-cols-2 lg:grid-cols-12 lg:gap-10 wrap-anywhere">
         <!-- Brand column -->
         <div class="lg:col-span-4">
           <NuxtLink
             :to="localeHref('/')"
-            class="inline-flex items-center gap-2 font-display text-xl font-bold tracking-tight mb-4"
+            class="inline-flex max-w-full items-center gap-2 font-display text-xl font-bold tracking-tight mb-4"
           >
             <img
               :src="siteConfig.site_logo"
@@ -399,7 +399,7 @@ const handleSetLocale = async (code: string) => {
             >
             {{ siteConfig.site_name }}
           </NuxtLink>
-          <p class="text-sm text-muted-foreground leading-relaxed mb-6 max-w-sm">
+          <p class="text-sm text-muted-foreground leading-relaxed text-pretty mb-6 max-w-sm">
             {{ siteConfig.footer_slogan || siteConfig.site_description || t('footer.description', '穿越语言的边界 · Modern Blog System') }}
           </p>
           <!-- 管理员在站点设置 footer_custom_html 注入的自定义 HTML 片段（统计脚本、验证标签等）；已经过 lib/sanitize 白名单清洗 -->

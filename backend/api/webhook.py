@@ -29,7 +29,7 @@ from sqlalchemy import (
     func,
     select,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, load_only, mapped_column
 
 from backend.core import hooks as _hooks
 from backend.core.auth import DB, CurrentStaff
@@ -714,20 +714,53 @@ def _event_payload(args: tuple, kwargs: dict) -> dict:
     return data
 
 
+async def _dispatch_one(event_type: str, payload: dict) -> None:
+    """每条事件有独立的事务，投递时重读端点配置。"""
+    try:
+        async with async_session_maker() as session:
+            await trigger_webhook(event_type, payload, session)
+            await session.commit()
+    except Exception:
+        logger.exception("Webhook 后台投递失败 event=%s", event_type)
+
+
+async def _dispatch_events(event_type: str, payloads: list[dict]) -> None:
+    if len(payloads) == 1:
+        await _dispatch_one(event_type, payloads[0])
+        return
+    # 批删百张照片时，空订阅只需一次查询，避免同时打开百条连接。
+    # 只做排空判断，不跨会话持有端点或密钥。有订阅（或检查失败）仍逐条独立投递。
+    try:
+        async with async_session_maker() as session:
+            query = (
+                select(WebhookEndpoint)
+                .options(load_only(WebhookEndpoint.id, WebhookEndpoint.events))
+                .where(WebhookEndpoint.is_active.is_(True))
+            )
+            if not any(_subscribes(w, event_type) for w in await session.scalars(query)):
+                return
+    except Exception:
+        logger.exception("Webhook 批量订阅检查失败，回退逐条投递 event=%s", event_type)
+
+    await asyncio.gather(*(_dispatch_one(event_type, payload) for payload in payloads))
+
+
+_pending_events: dict[tuple[asyncio.Task | None, str], list[dict]] = {}
+
+
 async def _on_bus_event(event_type: str, *args: Any, **kwargs: Any) -> None:
-    """总线回调：只负责排投递任务，绝不 await HTTP（写请求不能被外网端点拖住）。"""
+    """只合并同一任务在交还事件循环前连续触发的同名事件，插件仍逐条收到通知。"""
     payload = _event_payload(args, kwargs)
+    key = (asyncio.current_task(), event_type)
+    if key in _pending_events:
+        _pending_events[key].append(payload)
+        return
 
-    async def _run() -> None:
-        try:
-            # 自建 session：业务事务此刻尚未提交，投递只读事件本身携带的数据。
-            async with async_session_maker() as session:
-                await trigger_webhook(event_type, payload, session)
-                await session.commit()
-        except Exception:  # noqa: BLE001 - 后台任务异常不得冒泡成未处理错误
-            logger.exception("Webhook 后台投递失败 event=%s", event_type)
-
-    task = asyncio.create_task(_run())
+    payloads = [payload]
+    _pending_events[key] = payloads
+    # 下一轮先清掉入口，即使投递任务被取消也不会把请求或订阅状态留到下一批。
+    asyncio.get_running_loop().call_soon(_pending_events.pop, key, None)
+    task = asyncio.create_task(_dispatch_events(event_type, payloads))
     _dispatch_tasks.add(task)
     task.add_done_callback(_dispatch_tasks.discard)
 

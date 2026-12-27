@@ -26,15 +26,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.cache import cache
 from backend.models.blog import Post
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 SUBTITLE_ZH = "一句中文导语"
 SUBTITLE_EN = "An English lede"
-
-
-def _payload(body: dict) -> dict:
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
 
 
 def _slug() -> str:

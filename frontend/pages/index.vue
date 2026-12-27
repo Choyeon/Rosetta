@@ -486,14 +486,8 @@
         data-editorial-section="latest"
         :style="containerMaxStyle"
       >
-        <div
-          class="grid gap-10"
-          :class="mainGridColsClass"
-        >
-          <div
-            v-if="showSidebar && sidebarPosition === 'left'"
-            class="flex flex-col gap-6 order-2 lg:order-1"
-          >
+        <HomeColumns :sidebar="showSidebar && sidebarPosition">
+          <template #sidebar>
             <!-- 公告管理页维护的多条运营公告（空则整卡不出现） -->
             <AnnouncementSidebarCard />
 
@@ -699,9 +693,9 @@
                 </div>
               </CardContent>
             </Card>
-          </div>
+          </template>
 
-          <div :class="['order-1 lg:order-2', mainColSpanClass]">
+          <template #default>
             <div class="flex items-end justify-between mb-5 gap-3 flex-wrap sm:mb-6 sm:gap-4">
               <h2 class="flex items-center gap-3 font-display text-2xl font-bold tracking-tight">
                 <span
@@ -777,219 +771,8 @@
             >
               {{ t('common.noData') }}
             </div>
-          </div>
-
-          <div
-            v-if="showSidebar && sidebarPosition === 'right'"
-            class="flex flex-col gap-6 order-3"
-          >
-            <!-- 公告管理页维护的多条运营公告（空则整卡不出现） -->
-            <AnnouncementSidebarCard />
-
-            <!-- 最新动态（最近 3 条）+ 全部动态入口 -->
-            <ActivitySidebarCard />
-
-            <!-- Site stats -->
-            <Card>
-              <CardHeader>
-                <CardTitle class="flex items-center gap-2 text-sm font-semibold">
-                  <span class="size-1.5 rounded-full bg-primary" />
-                  {{ t('home.siteStats') }}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div
-                  v-if="siteStatsError"
-                  class="text-sm text-destructive"
-                >
-                  {{ t('error.loadFailed') }}
-                </div>
-                <div
-                  v-else-if="siteStatsPending"
-                  class="grid grid-cols-2 gap-3"
-                >
-                  <Skeleton
-                    v-for="i in 4"
-                    :key="i"
-                    class="h-24 rounded-xl"
-                  />
-                </div>
-                <div
-                  v-else-if="siteStats"
-                  class="grid grid-cols-2 gap-3"
-                >
-                  <div class="rounded-xl bg-muted/50 p-3 sm:p-4">
-                    <div class="text-xl sm:text-2xl font-bold font-display [overflow-wrap:anywhere]">
-                      {{ formatCount(siteStats.total_posts) }}
-                    </div>
-                    <div class="text-xs text-muted-foreground mt-1">
-                      {{ t('home.postsCount') }}
-                    </div>
-                  </div>
-                  <div class="rounded-xl bg-muted/50 p-3 sm:p-4">
-                    <div class="text-xl sm:text-2xl font-bold font-display [overflow-wrap:anywhere]">
-                      {{ formatCount(siteStats.total_categories) }}
-                    </div>
-                    <div class="text-xs text-muted-foreground mt-1">
-                      {{ t('home.categoriesCount') }}
-                    </div>
-                  </div>
-                  <div class="rounded-xl bg-muted/50 p-3 sm:p-4">
-                    <div class="text-xl sm:text-2xl font-bold font-display [overflow-wrap:anywhere]">
-                      {{ formatCount(siteStats.total_tags) }}
-                    </div>
-                    <div class="text-xs text-muted-foreground mt-1">
-                      {{ t('home.tagsCount') }}
-                    </div>
-                  </div>
-                  <div class="rounded-xl bg-muted/50 p-3 sm:p-4">
-                    <div class="text-xl sm:text-2xl font-bold font-display [overflow-wrap:anywhere]">
-                      {{ formatCount(siteStats.total_words) }}
-                    </div>
-                    <div class="text-xs text-muted-foreground mt-1">
-                      {{ t('post.words') }}
-                    </div>
-                  </div>
-                </div>
-                <div
-                  v-else
-                  class="text-sm text-muted-foreground"
-                >
-                  {{ t('common.noData') }}
-                </div>
-              </CardContent>
-            </Card>
-
-            <!-- Tech stack versions -->
-            <Card>
-              <CardHeader>
-                <CardTitle class="flex items-center gap-2 text-sm font-semibold">
-                  <span class="size-1.5 rounded-full bg-primary" />
-                  {{ t('home.techStack') }}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div class="space-y-2.5 text-sm">
-                  <template
-                    v-for="(row, idx) in techRows"
-                    :key="row.key"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <div class="flex items-center gap-2 min-w-0">
-                        <span
-                          class="shrink-0 size-2 rounded-full"
-                          :class="row.color"
-                        />
-                        <span class="text-muted-foreground truncate">{{ row.label }}</span>
-                      </div>
-                      <code class="font-mono text-xs px-2 py-0.5 rounded-md bg-muted/70 text-foreground/90 truncate max-w-[55%] tabular-nums">
-                        {{ buildInfo[row.key] ? `v${buildInfo[row.key]}` : '—' }}
-                      </code>
-                    </div>
-                    <div
-                      v-if="idx === 2 || idx === 4"
-                      class="my-2 border-t border-border"
-                    />
-                  </template>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle class="flex items-center gap-2 text-sm font-semibold">
-                  <span class="size-1.5 rounded-full bg-primary" />
-                  {{ t('nav.categories') }}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div
-                  v-if="categoriesError"
-                  class="text-sm text-destructive"
-                >
-                  {{ t('error.loadFailed') }}
-                </div>
-                <div
-                  v-else-if="categoriesPending"
-                  class="flex flex-wrap gap-2"
-                >
-                  <Skeleton
-                    v-for="i in 4"
-                    :key="i"
-                    class="h-6 w-16 rounded-full"
-                  />
-                </div>
-                <div
-                  v-else-if="categories.length"
-                  class="flex flex-wrap gap-2"
-                >
-                  <CategoryBadge
-                    v-for="category in categories"
-                    :key="category.id"
-                    :color="category.color ?? null"
-                    :icon="category.icon ?? null"
-                    :label="pickLocalized(category.name)"
-                    :to="localeHref(`/categories/${category.slug}`)"
-                  />
-                </div>
-                <div
-                  v-else
-                  class="text-sm text-muted-foreground"
-                >
-                  {{ t('common.noData') }}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle class="flex items-center gap-2 text-sm font-semibold">
-                  <span class="size-1.5 rounded-full bg-primary" />
-                  {{ t('home.tagCloud') }}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div
-                  v-if="tagsError"
-                  class="text-sm text-destructive"
-                >
-                  {{ t('error.loadFailed') }}
-                </div>
-                <div
-                  v-else-if="tagsPending"
-                  class="flex flex-wrap gap-1.5"
-                >
-                  <Skeleton
-                    v-for="i in 6"
-                    :key="i"
-                    class="h-6 w-14 rounded-full"
-                  />
-                </div>
-                <div
-                  v-else-if="tags.length"
-                  class="flex flex-wrap gap-1.5"
-                >
-                  <!-- 标签云是导航项而不是装饰徽章：用 NuxtLink 承载 Badge 的同一套
-                       variant 类（根元素是 div 的 Badge 不可聚焦、也没有 Enter 激活）。 -->
-                  <NuxtLink
-                    v-for="tag in tags"
-                    :key="tag.id"
-                    :to="localeHref(`/tags/${tag.slug}`)"
-                    :class="cn(badgeVariants({ variant: 'outline' }), 'hover:bg-accent transition-colors')"
-                  >
-                    #{{ pickLocalized(tag.name) }}
-                  </NuxtLink>
-                </div>
-                <div
-                  v-else
-                  class="text-sm text-muted-foreground"
-                >
-                  {{ t('common.noData') }}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+          </template>
+        </HomeColumns>
       </section>
 
       <!-- ===== 推荐阅读（/blog/posts/recommended；与上方列表去重后不足 2 条则整段隐藏） ===== -->
@@ -1065,6 +848,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '~~/components/ui/card'
 import { buttonVariants } from '~~/components/ui/button'
 import { badgeVariants } from '~~/components/ui/badge'
 import { Skeleton } from '~~/components/ui/skeleton'
+import HomeColumns from '~~/components/HomeColumns.vue'
 import PostCard from '~~/components/PostCard.vue'
 import PostSkeleton from '~~/components/PostSkeleton.vue'
 import CategoryBadge from '~~/components/CategoryBadge.vue'
@@ -1220,19 +1004,7 @@ const allDisplayPosts = computed<Post[]>(() => {
   }
   return out
 })
-const showSidebar = computed(() => ft.showSidebar.value)
-const sidebarPosition = computed(() => ft.sidebarPosition.value)
-// 置顶区块：单篇走 feature 通栏特写，≥2 篇走网格（列数由实际条数封顶，见 pinnedGridClass）；
-// latest 列表 + 侧栏区块按 theme.postsPerRow 决定"无侧栏时首页主区的文章每行多少列"。
-const mainGridColsClass = computed(() => {
-  if (!showSidebar.value) {
-    // 无侧栏 → 主区独占整行，直接按 posts_per_row 做网格
-    return 'grid-cols-1'
-  }
-  // 有侧栏 → 经典 2:1 分栏（主区 2 份 + 侧栏 1 份）
-  return 'grid-cols-1 lg:grid-cols-3'
-})
-const mainColSpanClass = computed(() => showSidebar.value ? 'lg:col-span-2' : 'lg:col-span-3')
+const { showSidebar, sidebarPosition } = ft
 // 无侧栏模式下，latest 列表使用卡片网格（compact 变体，3/4 列）；有侧栏模式下列表保持单列。
 const latestAsGrid = computed(() => !showSidebar.value)
 const latestGridClass = computed(() => {

@@ -27,15 +27,9 @@ from backend.core.cache import (
     cache,
 )
 from backend.models.blog import Category, Post, Tag
+from tests.response_helpers import unwrap_data as _unwrap
 
 BLOG = "/api/blog"
-
-
-def _unwrap(body):
-    """两种形态都接：全局信封 ``{success, data}`` 与裸 list/dict。"""
-    if isinstance(body, dict) and "data" in body:
-        return body["data"]
-    return body
 
 
 async def _mk_category(db, slug: str, *, is_active: bool = True) -> Category:

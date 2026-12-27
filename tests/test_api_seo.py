@@ -11,13 +11,7 @@ from httpx import AsyncClient
 from backend.core.auth import get_password_hash
 from backend.models.blog import Post, Tag
 from backend.models.user import User
-
-
-def _unwrap(body: dict) -> dict:
-    """兼容 {success, data} 包装与直接返回两种形式"""
-    if isinstance(body, dict) and "data" in body:
-        return body["data"]
-    return body
+from tests.response_helpers import unwrap_data as _unwrap
 
 
 @pytest.mark.asyncio

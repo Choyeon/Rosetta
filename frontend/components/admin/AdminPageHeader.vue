@@ -37,7 +37,7 @@ const props = defineProps<Props>()
 </script>
 
 <template>
-  <div :class="cn('flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between', props.class)">
+  <div :class="cn('flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between', props.class)">
     <div class="flex min-w-0 items-center gap-3">
       <div
         v-if="icon"
@@ -47,24 +47,25 @@ const props = defineProps<Props>()
         <component
           :is="icon"
           class="size-5"
+          aria-hidden="true"
         />
       </div>
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h1 class="text-xl font-bold tracking-tight leading-tight">
+          <h1 class="text-xl font-bold tracking-tight leading-snug text-balance wrap-anywhere">
             {{ title }}
           </h1>
           <slot name="meta" />
         </div>
         <p
           v-if="description"
-          class="mt-0.5 text-sm text-muted-foreground"
+          class="mt-1 text-sm leading-relaxed text-pretty wrap-anywhere text-muted-foreground"
         >
           {{ description }}
         </p>
       </div>
     </div>
-    <div class="flex shrink-0 flex-wrap items-center gap-2">
+    <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2 empty:hidden">
       <slot name="actions" />
     </div>
   </div>

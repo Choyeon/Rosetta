@@ -21,17 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.cache import cache
 from backend.models.blog import Category
+from tests.response_helpers import unwrap_data as _unwrap
 
 BLOG = "/api/blog"
 COVER = "https://cdn.example.com/covers/dev-512.png"
 OTHER_COVER = "/uploads/covers/other.png"
-
-
-def _unwrap(body):
-    """两种形态都接：全局信封 ``{success, data}`` 与裸 list/dict。"""
-    if isinstance(body, dict) and "data" in body:
-        return body["data"]
-    return body
 
 
 async def _mk_category(db: AsyncSession, slug: str, *, cover: str | None = None) -> Category:

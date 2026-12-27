@@ -69,6 +69,7 @@ import pytest
 from sqlalchemy import delete, func, select
 
 from backend.main import app
+from tests.contract_helpers import config_sources
 
 REPO = Path(__file__).resolve().parents[1]
 BACKEND = REPO / "backend"
@@ -279,29 +280,6 @@ MIRROR_OOBE_SEEDED = (
     "default_cover_image",
 )
 
-_SKIP_DIR_NAMES = {
-    "node_modules",
-    ".output",
-    ".nuxt",
-    "dist",
-    ".cache",
-    "__pycache__",
-    "scripts_tmp",
-    "docs",
-}
-_SOURCE_SUFFIXES = {".ts", ".vue", ".json", ".py"}
-
-
-def _sources(root: Path) -> list[Path]:
-    out: list[Path] = []
-    for path in root.rglob("*"):
-        if path.suffix not in _SOURCE_SUFFIXES or not path.is_file():
-            continue
-        if _SKIP_DIR_NAMES.intersection(path.relative_to(root).parts[:-1]):
-            continue
-        out.append(path)
-    return out
-
 
 def _core_text() -> str:
     return (BACKEND / "api" / "core.py").read_text(encoding="utf-8")
@@ -410,7 +388,7 @@ def test_front_end_has_zero_consumers():
     """键名在 `frontend/` 全量源码零命中＝「接通」这条路根本不存在，删掉不会砸渲染。"""
     key_pat = re.compile(rf"\b({'|'.join(DEAD_KEYS)})\b")
     hits = []
-    for path in _sources(FRONTEND):
+    for path in config_sources(FRONTEND):
         text = path.read_text(encoding="utf-8", errors="ignore")
         if path.suffix == ".py":
             # 整行注释是退役台账，不是读取点：settings_groups.py 里「某某键已删除」的
@@ -427,7 +405,7 @@ def test_backend_outside_the_models_has_zero_consumers():
     """除了声明处，后端其余文件（含 settings_groups / services）也不许再点它们。"""
     key_pat = re.compile(rf"\b({'|'.join(DEAD_KEYS)})\b")
     hits = []
-    for path in _sources(BACKEND):
+    for path in config_sources(BACKEND):
         if path in (BACKEND / "api" / "core.py", BACKEND / "schemas" / "__init__.py"):
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")

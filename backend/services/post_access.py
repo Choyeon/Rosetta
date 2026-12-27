@@ -75,9 +75,7 @@ def media_flags(*, audio, video, video_url) -> dict[str, bool]:
 def post_media_flags(post: Post) -> dict[str, bool]:
     """ORM 行形态的便捷入口（列投影用 ``media_flags``）。
 
-    每处各写一遍字段清单，正是批次 #118"创建口漏三列"的同一族错法，所以四个手写
-    ``PostListItemLocalized`` 构造点、榜单口与归档口都走这里。``PostListItemLocalized.from_post``
-    是同类的第五个构造点，但当前无调用方，靠模型默认值拿 False。
+    文章列表、推荐和榜单共用这个入口，归档的列投影直接调用 media_flags。
     """
     return media_flags(audio=post.audio, video=post.video, video_url=post.video_url)
 

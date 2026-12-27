@@ -6,8 +6,8 @@
 而全站没有任何一处读这个键；``main.css`` 里那 16 个 ``html.palette-*`` 块也从未生效——
 唯一给 ``<html>`` 挂 ``palette-*`` class 的 ``composables/useThemePalette.ts``
 在主题解耦那一轮（f0c195c1）已经删除，只剩后端清单与 CSS 僵尸。
-站点主色的活路径只有一条：``settings.appearance.primary_color`` 与主题 mods 的
-``primary_color``，由 ``frontend/composables/useFrontendTheme.ts`` 写进 ``:root --primary``。
+主题 mods 的 ``primary_color`` 由 useFrontendTheme 与 themeVisualDom 分别在
+SSR 和客户端写入 ``--theme-primary-hsl``，站点主色 ``--primary`` 仍由 useSite 管理。
 
 四条断言各自挡一种回归：
 * 端点回到 OpenAPI / ``themes.py`` 出现第二条路由（有人照着旧文档把同族别名口"顺手补回来"）；
@@ -19,6 +19,8 @@
 不读 ``app.routes``（``_IncludedRouter`` 懒挂载会假通过）。
 """
 
+import os
+import re
 from pathlib import Path
 
 import pytest
@@ -50,12 +52,9 @@ def _openapi_paths() -> set[str]:
 
 def _frontend_sources() -> list[Path]:
     out: list[Path] = []
-    for path in FRONTEND_ROOT.rglob("*"):
-        if path.suffix not in _SCAN_SUFFIXES or not path.is_file():
-            continue
-        if _SKIP_DIR_NAMES.intersection(set(path.relative_to(FRONTEND_ROOT).parts[:-1])):
-            continue
-        out.append(path)
+    for root, dirs, files in os.walk(FRONTEND_ROOT):
+        dirs[:] = [d for d in dirs if d not in _SKIP_DIR_NAMES]
+        out.extend(Path(root) / name for name in files if Path(name).suffix in _SCAN_SUFFIXES)
     return out
 
 
@@ -91,9 +90,14 @@ def test_live_primary_color_path_still_exists():
     """守卫的意义是删僵尸，不是删功能——活路径必须在。"""
     text = USE_FRONTEND_THEME.read_text(encoding="utf-8")
     assert "primary_color" in text, "useFrontendTheme 不再消费 primary_color，主色单源断了"
-    assert "setProperty(" in text and "--primary" in text, (
-        "useFrontendTheme 不再把主色写进 :root，主题 mods 的主色开关会失效"
-    )
+    assert "--theme-primary-hsl:" in text, "SSR 首帧缺少主题主色"
+    assert "applyThemeColorTokens(state.value.mods)" in text
+    visual = (FRONTEND_ROOT / "lib/themeVisualDom.ts").read_text(encoding="utf-8")
+    assert "hexToHsl(mods.primary_color)" in visual
+    assert re.search(r"root\.style\.setProperty\(\s*['\"]--theme-primary-hsl['\"]", visual)
+    site = (FRONTEND_ROOT / "composables/useSite.ts").read_text(encoding="utf-8")
+    assert "themeOverrides.primary_color.value" in site
+    assert "root.style.setProperty('--primary'," in site
 
 
 @pytest.mark.parametrize("needle", ["退役"])

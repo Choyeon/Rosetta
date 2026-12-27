@@ -2,7 +2,7 @@
 
 批次 #118 接通了详情页的播放器，但读者在列表里看不出来哪篇带音频/视频，音频稿
 （长文朗读）就失去了"值得点进去"的提示。这一族最容易复现的老错法是**构造点漏写**：
-``PostListItemLocalized`` 有四个手写构造点（主列表与搜索 / 推荐 / 相似 / 热榜），
+``PostListItemLocalized`` 覆盖四组接口（主列表与搜索 / 推荐 / 相似 / 热榜），
 批次 #118 的创建口漏三列就是同一个形状——所以本文件按**接口**逐个断言，而不是数代码。
 批次 #121/#122 又把同一族推到**不走那个模型的裸 dict 投影**上：周期榜单、归档首页/年页/月页、
 系列章节目录。它们各自是一条独立代码路径（列投影连 Post 实例都不建），少接一处的表现是
@@ -35,17 +35,12 @@ from backend.models.user import User
 from backend.schemas import PostListItemLocalized
 from backend.schemas.blog_reads import ArchivePostItem
 from backend.services.post_access import MEDIA_FILTER_KINDS, media_presence_filter
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 GOOD_AUDIO = "/media/2026/03/podcast.mp3"
 GOOD_VIDEO = "/media/2026/03/clip.mp4"
 GOOD_EMBED = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 MEDIA_KEYS = ("has_audio", "has_video", "has_embed")
-
-
-def _payload(body: dict) -> dict:
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
 
 
 def _items(body: dict) -> list[dict]:

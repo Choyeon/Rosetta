@@ -35,6 +35,7 @@ from backend.models.post_series import PostSeries
 from backend.models.user import User
 from backend.services.post_access import is_private_post, private_posts_excluded
 from backend.utils.compat import UTC
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 pytestmark = pytest.mark.asyncio
 
@@ -44,13 +45,6 @@ LIST = f"{BASE}/posts"
 
 def _slug(prefix: str = "vis") -> str:
     return f"{prefix}-{uuid.uuid4().hex[:10]}"
-
-
-def _payload(body):
-    """兼容统一响应封装：取出真正的业务负载。"""
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
 
 
 async def _mk(

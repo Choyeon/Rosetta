@@ -24,11 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api.blog import _get_post_list_cache_key
 from backend.core.cache import cache, make_cache_key
 from backend.models.blog import Post
-
-
-def _unwrap(body: dict):
-    """成功信封 {success,data} 与裸分页响应并存，两种都读得到业务体。"""
-    return body["data"] if isinstance(body, dict) and "data" in body else body
+from tests.response_helpers import unwrap_data as _unwrap
 
 
 @pytest_asyncio.fixture

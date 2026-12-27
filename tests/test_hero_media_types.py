@@ -32,16 +32,10 @@ from backend.schemas.hero import (
     extract_youtube_id,
     validate_media_pair,
 )
+from tests.response_helpers import unwrap_data as _unwrap
 
 ADMIN = "/api/admin/hero/slides"
 PUBLIC = "/api/hero/slides"
-
-
-def _unwrap(body):
-    """两种形态都接：全局信封 ``{success, data}`` 与裸 list/dict。"""
-    if isinstance(body, dict) and "data" in body:
-        return body["data"]
-    return body
 
 
 YOUTUBE_GOOD = [

@@ -34,18 +34,13 @@ from backend.schemas import (
     PostResponse,
     PostUpdate,
 )
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 GUARDED_PASSWORD_HASH = "$argon2id$fake.placeholder.hash"
 GOOD_AUDIO = "/media/2026/03/podcast.mp3"
 GOOD_VIDEO = "/media/2026/03/clip.mp4"
 GOOD_EMBED = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 GOOD_EMBED_ID = "dQw4w9WgXcQ"
-
-
-def _payload(body: dict) -> dict:
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
 
 
 async def _post_with_media(

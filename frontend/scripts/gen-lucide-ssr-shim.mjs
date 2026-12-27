@@ -10,21 +10,54 @@
  * v2 直接从 node_modules/@lucide/vue 的 esm icons 提取真实 __iconNode，
  * 复刻 createLucideIcon 的确定渲染（无 Context provider 时全部走默认值）。
  *
- * 用法：node scripts/gen-lucide-ssr-shim.mjs
+ * 新增图标后运行 node scripts/gen-lucide-ssr-shim.mjs。
+ * --check 只对账，不写入文件。
  */
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
-const pkgDir = resolve(root, 'node_modules/.pnpm').length && (() => {
-  const base = resolve(root, 'node_modules/.pnpm')
-  const dir = readdirSync(base).find(d => d.startsWith('@lucide+vue@'))
-  return resolve(base, dir, 'node_modules/@lucide/vue')
-})()
+const pkgDir = resolve(root, 'node_modules/@lucide/vue')
 const iconsDir = resolve(pkgDir, 'dist/esm/icons')
 const dts = readFileSync(resolve(pkgDir, 'dist/lucide-vue.d.ts'), 'utf-8')
+
+// 只为业务使用的具名导入生成 SVG，包含本地改名和 re-export。
+// 不扫 node_modules、构建产物或测试。用语法树区分真实导入、注释和类型。
+const sourceDirs = new Set([
+  'components', 'composables', 'layouts', 'lib', 'middleware', 'pages',
+  'plugins', 'stores', 'utils', 'config', 'server'
+])
+const requested = new Set()
+function collectImports(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const file = resolve(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (dir !== root || sourceDirs.has(entry.name)) collectImports(file)
+      continue
+    }
+    if (!/\.(?:vue|[jt]sx?)$/.test(file) || entry.name === 'lucide-svg-icons-all.ts') continue
+    let src = readFileSync(file, 'utf8')
+    if (!src.includes('@lucide/vue')) continue
+    if (file.endsWith('.vue')) {
+      src = [...src.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).join('\n')
+    }
+    for (const node of ts.createSourceFile(file, src, ts.ScriptTarget.Latest).statements) {
+      if (!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) continue
+      if (node.moduleSpecifier?.text !== '@lucide/vue') continue
+      const clause = ts.isImportDeclaration(node) ? node.importClause : node
+      if (!clause || clause.isTypeOnly) continue
+      const bindings = ts.isImportDeclaration(node) ? clause.namedBindings : clause.exportClause
+      if (clause.name || !bindings?.elements) throw new Error(`Use named @lucide/vue imports in ${file}`)
+      for (const item of bindings.elements) {
+        if (!item.isTypeOnly) requested.add((item.propertyName ?? item.name).text)
+      }
+    }
+  }
+}
+collectImports(root)
 
 // ---- 1. 解析 declared 名（canonical）与 kebab（来自 lucide.dev/icons/<kebab> URL）----
 // @component @name AArrowDown ... @see .../icons/a-arrow-down ... declare const AArrowDown: LucideIcon;
@@ -56,40 +89,22 @@ function extractIconNode(kebab) {
 }
 
 // ---- 4. 生成 ----
-const fallbackStub = new Set()
-const canonicalEmitted = new Map() // canonicalName -> kebab（已 emit）
+const canonicalEmitted = new Set()
 const lines = []
 const aliasLines = []
 
 // 排序：canonical 优先 emit，别名 re-export
-const allExported = [...aliasOf.keys()].sort()
-const emittedNames = new Set() // 已产出 export 的名字（防自别名重复：A as A + A）
-for (const exportedName of allExported) {
-  if (exportedName === 'LucideSSR' || exportedName === 'default') continue
+for (const exportedName of [...requested].sort()) {
   const canonicalName = aliasOf.get(exportedName)
   const kebab = declared.get(canonicalName)
-  if (canonicalName && kebab && !canonicalEmitted.has(canonicalName)) {
-    let iconNode
-    try {
-      iconNode = extractIconNode(kebab)
-    } catch {
-      fallbackStub.add(canonicalName)
-    }
-    if (iconNode) {
-      canonicalEmitted.set(canonicalName, kebab)
-      lines.push(`export const ${canonicalName} = ssrIcon('${kebab}', ${JSON.stringify(iconNode)})`)
-      emittedNames.add(canonicalName)
-      // 排序时别名可能排在 canonical 之前：emit canonical 后补发本别名
-      if (exportedName !== canonicalName) {
-        aliasLines.push(`export { ${canonicalName} as ${exportedName} }`)
-        emittedNames.add(exportedName)
-      }
-      continue
-    }
+  if (!kebab) throw new Error(`Unknown Lucide icon: ${exportedName}`)
+  if (!canonicalEmitted.has(canonicalName)) {
+    const iconNode = extractIconNode(kebab)
+    canonicalEmitted.add(canonicalName)
+    lines.push(`export const ${canonicalName} = /* @__PURE__ */ ssrIcon('${kebab}', ${JSON.stringify(iconNode)})`)
   }
-  if (canonicalEmitted.has(canonicalName) && exportedName !== canonicalName && !emittedNames.has(exportedName)) {
+  if (exportedName !== canonicalName) {
     aliasLines.push(`export { ${canonicalName} as ${exportedName} }`)
-    emittedNames.add(exportedName)
   }
 }
 
@@ -150,47 +165,15 @@ const ssrIcon = (name: string, iconNode: IconNode): DefineComponent =>
     }
   }) as unknown as DefineComponent
 
-// 极少数无法解析 iconNode 的名字走 rect 占位（仍保证 svg first-child 同构）
-const stubIcon = (name: string): DefineComponent =>
-  defineComponent({
-    name: \`LucideSSR_stub_\${name}\`,
-    inheritAttrs: true,
-    setup() {
-      return () =>
-        h('svg', { ...defaultAttrs, class: iconClass(name) }, [
-          h('rect', { x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2, opacity: 0 })
-        ])
-    }
-  }) as unknown as DefineComponent
-
-// Dynamic fallback：任何未静态导出的名字仍可解析（Proxy）
-const base: Record<string, DefineComponent> = {}
-const withExports = new Proxy(base, {
-  get(target, prop, receiver) {
-    if (typeof prop !== 'string') return Reflect.get(target, prop, receiver)
-    if (prop in target) return Reflect.get(target, prop, receiver)
-    if (prop === 'default') return Reflect.get(target, prop, receiver)
-    if (!prop.startsWith('__') && /^[A-Z][A-Za-z0-9]*$/.test(prop)) {
-      const stub = stubIcon(prop)
-      target[prop] = stub
-      return stub
-    }
-    return Reflect.get(target, prop, receiver)
-  },
-  has(target, prop) {
-    if (typeof prop === 'string' && /^[A-Z][A-Za-z0-9]*$/.test(prop)) return true
-    return Reflect.has(target, prop)
-  }
-})
-export default withExports
-export const LucideSSR = withExports
-
-// ==== Exhaustive real-data exports（${declared.size} canonical icons）====
+// ==== Project icons（${lines.length} canonical icons）====
 `
 
-if (fallbackStub.size > 0) {
-  for (const n of fallbackStub) lines.push(`export const ${n} = stubIcon('${n}')`)
+const target = resolve(root, 'lib/lucide-svg-icons-all.ts')
+const output = header + [...lines, ...aliasLines].join('\n') + '\n'
+if (process.argv.includes('--check')) {
+  if (readFileSync(target, 'utf8').replaceAll('\r\n', '\n') !== output)
+    throw new Error('SSR 图标与当前引用不符，请在 frontend 下运行 node scripts/gen-lucide-ssr-shim.mjs')
+} else {
+  writeFileSync(target, output)
 }
-
-writeFileSync(resolve(root, 'lib/lucide-svg-icons-all.ts'), header + [...lines, ...aliasLines].join('\n') + '\n')
-console.log(`generated: canonical=${lines.length} aliases=${aliasLines.length} stubFallback=${fallbackStub.size}`)
+console.log(`SSR icons: canonical=${lines.length} aliases=${aliasLines.length}`)

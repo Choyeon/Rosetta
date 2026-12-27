@@ -227,8 +227,12 @@ describe('内容类型：列表可见性（默认全部类型 + ?post_type= 显�
     expect(body).toMatch(/\r?\n {4}post_type: str\r?\n/)
     // 带默认值时漏传的那一处不会报错，只会一直显示"标准文章"
     expect(body).not.toMatch(/post_type: str = /)
-    const projections = blogPy.match(/post_type=post\.post_type or "post",/g) ?? []
-    expect(projections.length).toBeGreaterThanOrEqual(4)
+    // 主列表、搜索、推荐、相似和热榜共用构造点，直接核对传给响应模型的字段。
+    const constructors = blogPy.match(/PostListItemLocalized\([\s\S]*?\r?\n {4}\)/g) ?? []
+    expect(constructors.length).toBeGreaterThan(0)
+    for (const constructor of constructors) {
+      expect(constructor).toMatch(/post_type=\w+\.post_type or "post",/)
+    }
   })
 
   it('前台列表页是 ?post_type= 的真实消费方（下拉 + URL + 请求三处都接）', () => {

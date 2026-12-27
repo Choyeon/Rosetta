@@ -270,7 +270,7 @@
             <Textarea
               id="shortcode-replacement"
               v-model="form.replacement"
-              class="min-h-24 font-mono text-xs"
+              class="min-h-24 font-mono sm:text-xs"
               placeholder="<a class=&quot;cta&quot; href=&quot;{url}&quot;>{content}</a>"
             />
           </div>
@@ -327,7 +327,7 @@
             <Textarea
               id="shortcode-content"
               v-model="previewContent"
-              class="min-h-24 font-mono text-xs"
+              class="min-h-24 font-mono sm:text-xs"
               placeholder="[cta url=&quot;/docs&quot;]查看文档[/cta]"
             />
           </div>

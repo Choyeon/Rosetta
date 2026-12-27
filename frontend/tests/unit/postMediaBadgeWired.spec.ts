@@ -6,7 +6,7 @@
  * - 只读存在性、**不读地址**：地址进列表载荷等于把媒体文件名摊给更多缓存与消费方（详情口才回）。
  * - 每个变体都挂一次：PostCard 有三个变体（default / compact / feature），漏一个就是
  *   "首页有徽标、列表页没有"这种没人报的缺陷。
- * - 后端构造点数 == 媒体位产出点数：`PostListItemLocalized` 有四个手写构造点，
+ * - 后端构造点数 == 媒体位产出点数：`PostListItemLocalized` 由列表和推荐共用，
  *   批次 #118 的"创建口漏三列"就是这个形状（按接口断言在 pytest 侧，这里按源码对账）。
  * - 不走那个模型的口（`/ranking/posts`、归档三面、系列目录）也必须复用同一个产出点：
  *   键名单源在 `services/post_access.py`（`media_flags` 按值 / `post_media_flags` 按 ORM 行），
@@ -88,7 +88,8 @@ describe('后端列表投影的构造点对账', () => {
   it('每个 PostListItemLocalized 构造点都产出媒体三位', () => {
     const constructions = (blogApi.match(/PostListItemLocalized\(/g) ?? []).length
     const flagSpreads = (blogApi.match(/\*\*post_media_flags\(post\),/g) ?? []).length
-    expect(constructions).toBe(4)
+    expect(constructions).toBe(1)
+    expect(blogApi).toMatch(/PostListItemLocalized\([\s\S]*?\*\*post_media_flags\(post\),\s*\*\*post_access_flags\(post\),\s*\)/)
     // 构造点之外每一处"手搭的文章行"也必须产出三位，这个数就是那份清单：
     // 归档年/月（2）+ 我的点赞走的 _build_post_list_item（1）+ 我的文章（1）+ 阅读历史（1）。
     // 新增一个手搭出口而没补这一处＝那一族的徽标永远不亮；补了出口就得同步改这里，

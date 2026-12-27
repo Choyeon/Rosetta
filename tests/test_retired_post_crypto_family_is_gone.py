@@ -35,6 +35,7 @@
 from pathlib import Path
 
 from backend.main import TAG_METADATA, app
+from tests.contract_helpers import source_files
 
 REPO = Path(__file__).resolve().parents[1]
 BACKEND = REPO / "backend"
@@ -59,18 +60,6 @@ RETIRED_POST_FIELDS = {
 
 _PY_SUFFIXES = {".py"}
 _FRONTEND_SUFFIXES = {".ts", ".vue", ".json"}
-_SKIP_DIR_NAMES = {"node_modules", ".output", ".nuxt", "dist", ".cache", "__pycache__"}
-
-
-def _sources(root: Path, suffixes: set[str]) -> list[Path]:
-    out: list[Path] = []
-    for path in root.rglob("*"):
-        if path.suffix not in suffixes or not path.is_file():
-            continue
-        if _SKIP_DIR_NAMES.intersection(path.relative_to(root).parts[:-1]):
-            continue
-        out.append(path)
-    return out
 
 
 def test_retired_paths_are_gone_from_openapi():
@@ -86,7 +75,7 @@ def test_retired_modules_and_helpers_are_deleted():
 
     hits = [
         path.relative_to(REPO).as_posix()
-        for path in _sources(BACKEND, _PY_SUFFIXES)
+        for path in source_files(BACKEND, _PY_SUFFIXES)
         if any(
             needle in path.read_text(encoding="utf-8")
             for needle in ("backend.core.crypto", "post_crypto", "post_encryption")
@@ -132,7 +121,7 @@ def test_oobe_fake_switch_is_gone_end_to_end():
 
     hits = [
         path.relative_to(REPO).as_posix()
-        for path in _sources(FRONTEND, _FRONTEND_SUFFIXES)
+        for path in source_files(FRONTEND, _FRONTEND_SUFFIXES)
         if "enableEncryptedPosts" in path.read_text(encoding="utf-8")
         or "fCrypto" in path.read_text(encoding="utf-8")
     ]

@@ -22,16 +22,11 @@ import pytest
 from httpx import AsyncClient
 
 from backend.models.blog import Post
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 CLEARABLE_FIELDS = ["excerpt", "meta_title", "meta_description", "meta_keywords"]
 
 CONTENT_ZH = "这是探针正文，摘要被清掉之后 RSS 与详情都必须回落到它。"
-
-
-def _payload(body: dict) -> dict:
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
 
 
 def _values(field: str) -> dict[str, str]:

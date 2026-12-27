@@ -47,9 +47,12 @@ describe('站点设置开关必须有真实消费点', () => {
         .toContain('publicConfig?.enable_bing_wallpaper')
       expect(src, `${name} 关开关后不得再打壁纸请求（否则站外图片仍然出现在登录页）`)
         .toMatch(/!isMinimalAuth\.value && bingWallpaperEnabled\.value/)
-      expect(src, `${name} 的切壁纸控件要一起隐藏，不留没有内容的可点外壳`)
-        .toMatch(/v-if="bingWallpaperEnabled"[\s\S]{0,200}pointer-events-auto/)
+      expect(src).toContain('await wallpaper.fetchWallpapers()')
+      expect(src).toMatch(/<AuthWallpaperShell\b[^>]*:bing-wallpaper-enabled="bingWallpaperEnabled"/)
     }
+    const shell = readFileSync(resolve(process.cwd(), 'components/AuthWallpaperShell.vue'), 'utf8')
+    expect(shell, '关闭壁纸后共用的切换控件要一起隐藏')
+      .toMatch(/v-if="bingWallpaperEnabled"[\s\S]{0,200}pointer-events-auto/)
   })
 
   it('页脚「回到顶部」读取 footer.show_back_to_top', () => {

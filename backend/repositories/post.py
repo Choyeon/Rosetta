@@ -4,7 +4,7 @@
 提供文章相关的数据库操作，包括：
 - 文章 CRUD 操作
 - 按 slug、分类、标签查询
-- 并行获取文章详情数据
+- 获取文章详情及互动计数
 - 点赞和评论统计
 """
 
@@ -15,10 +15,10 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from backend.core.concurrency import concurrent_query
 from backend.core.i18n import get_i18n_value
 from backend.models.blog import Category, Comment, Post, Tag, post_likes
 from backend.repositories.base import BaseRepository, PaginationResult
+from backend.repositories.post_queries import post_card_relations, post_engagement_counts
 from backend.services.post_access import access_flags, media_flags, publicly_listable_posts
 
 # ==================== 归档的 UTC 边界 ====================
@@ -315,57 +315,23 @@ class PostRepository(BaseRepository[Post]):
         return list(result.scalars().all())
 
     async def get_post_detail(self, post_id: int) -> dict[str, Any]:
-        """
-        获取文章详情数据
-
-        预加载 author/category/tags 关系；两条 count 顺序执行（AsyncSession 不能并发）。
-
-        Args:
-            post_id: 文章 ID
-
-        Returns:
-            包含文章详情的字典
-        """
+        """随文章查询互动计数，预加载作者、分类和标签。"""
         result = await self.session.execute(
-            select(Post)
+            select(Post, *post_engagement_counts())
             .where(Post.id == post_id)
-            .options(
-                selectinload(Post.author),
-                selectinload(Post.category),
-                selectinload(Post.tags),
-            )
+            .options(*post_card_relations())
         )
-        post = result.scalar_one_or_none()
-        if post is None:
+        row = result.one_or_none()
+        if row is None:
             return {}
-
-        # 仅真实需要访问 DB 的 count 查询保留为协程
-        async def get_comment_count():
-            r = await self.session.execute(
-                select(func.count())
-                .select_from(Comment)
-                .where(Comment.post_id == post_id, Comment.active.is_(True))
-            )
-            return r.scalar_one()
-
-        async def get_like_count():
-            r = await self.session.execute(
-                select(func.count()).select_from(post_likes).where(post_likes.c.post_id == post_id)
-            )
-            return r.scalar_one()
-
-        comment_count, like_count = await concurrent_query(
-            get_comment_count(),
-            get_like_count(),
-        )
-
+        post, likes, comments = row
         return {
             "post": post,
             "author": post.author,
             "category": post.category,
             "tags": list(post.tags),
-            "comment_count": comment_count,
-            "like_count": like_count,
+            "comment_count": comments,
+            "like_count": likes,
         }
 
     async def increment_views(self, post_id: int) -> bool:
@@ -476,20 +442,14 @@ class PostRepository(BaseRepository[Post]):
         Returns:
             包含浏览量、点赞数、评论数的字典
         """
-        post = await self.get_by_id(post_id)
-        if post is None:
+        row = (
+            await self.session.execute(
+                select(Post.views, *post_engagement_counts()).where(Post.id == post_id)
+            )
+        ).one_or_none()
+        if row is None:
             return {"views": 0, "likes": 0, "comments": 0}
-
-        likes, comments = await concurrent_query(
-            self.get_like_count(post_id),
-            self.get_comment_count(post_id),
-        )
-
-        return {
-            "views": post.views,
-            "likes": likes,
-            "comments": comments,
-        }
+        return {"views": row.views, "likes": row.likes_count, "comments": row.comments_count}
 
     async def search_posts(
         self,

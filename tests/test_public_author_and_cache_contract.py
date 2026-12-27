@@ -31,6 +31,7 @@ from backend.models.activity import Activity
 from backend.models.blog import Category, Comment, Post, Tag
 from backend.models.user import User
 from backend.services.cache_service import CacheService
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 # 这些字段只应出现在后台/本人接口，绝不允许出现在公开 author 里
 PRIVATE_USER_FIELDS = {
@@ -48,13 +49,6 @@ PRIVATE_USER_FIELDS = {
 # 按开关置 null，而卡片口干脆不带这两个键——少一条能绕过隐私开关的读口，
 # 就少一个"改了开关、换个路由照样读出来"的旁路（邮箱踩过同型缺陷）。
 SOCIAL_USER_FIELDS = {"website", "github"}
-
-
-def _payload(body: dict) -> dict:
-    """兼容统一响应封装：取出真正的业务负载。"""
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
 
 
 class TestPublicAuthorContract:

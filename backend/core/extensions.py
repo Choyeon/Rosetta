@@ -156,18 +156,20 @@ THEME_MODS_PREFIX = "theme_mods:"
 # ── KV helpers（沿用 SiteConfig key → JSON 字符串模式，见 settings_groups） ─
 
 
+def _decode_kv_json(key: str, value: str | None, default: Any = None) -> Any:
+    if value:
+        try:
+            return json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            logger.warning("SiteConfig %s 不是合法 JSON，已回退默认值", key)
+    return default if default is not None else {}
+
+
 async def _get_kv_json(db: AsyncSession, key: str, default: Any = None) -> Any:
     from backend.models.core import SiteConfig
 
-    stmt = select(SiteConfig).where(SiteConfig.key == key)
-    row = (await db.execute(stmt)).scalar_one_or_none()
-    if row is None or not row.value:
-        return default if default is not None else {}
-    try:
-        return json.loads(row.value)
-    except (json.JSONDecodeError, TypeError):
-        logger.warning("SiteConfig %s 不是合法 JSON，已回退默认值", key)
-        return default if default is not None else {}
+    value = await db.scalar(select(SiteConfig.value).where(SiteConfig.key == key))
+    return _decode_kv_json(key, value, default)
 
 
 async def _set_kv_json(db: AsyncSession, key: str, value: Any, description: str) -> Any:
@@ -1053,18 +1055,53 @@ class PluginManager:
 
     # ── 设置 KV ────────────────────────────────────────────────────────
 
-    async def get_settings(self, db: AsyncSession, slug: str) -> dict[str, Any]:
-        row = await self.get(db, slug)
-        schema = getattr(row, "settings_schema", None) or {} if row else {}
+    @staticmethod
+    def _merge_settings(row: Plugin | None, stored: Any) -> dict[str, Any]:
+        schema = (row.settings_schema if row else None) or {}
         defaults = {
             k: v.get("default")
             for k, v in (schema.get("properties") or {}).items()
             if isinstance(v, dict) and "default" in v
         }
-        stored = await _get_kv_json(db, f"{PLUGIN_SETTINGS_PREFIX}{slug}", {})
         if isinstance(stored, dict):
-            return {**defaults, **stored}
+            defaults.update(stored)
         return defaults
+
+    async def get_settings(self, db: AsyncSession, slug: str) -> dict[str, Any]:
+        """合并插件声明的默认值与站点配置。"""
+        row = await self.get(db, slug)
+        stored = await _get_kv_json(db, f"{PLUGIN_SETTINGS_PREFIX}{slug}")
+        return self._merge_settings(row, stored)
+
+    async def page_settings(
+        self, db: AsyncSession, plugins: list[Plugin]
+    ) -> dict[str, dict[str, Any] | None]:
+        """复用本页已加载的 schema，单个配置异常时仍返回其余插件。"""
+        from backend.models.core import SiteConfig
+
+        if not plugins:
+            return {}
+        keys = [f"{PLUGIN_SETTINGS_PREFIX}{p.slug}" for p in plugins]
+        stmt = select(SiteConfig.key, SiteConfig.value).where(SiteConfig.key.in_(keys))
+        try:
+            values = dict((await db.execute(stmt)).all())
+        except Exception as exc:
+            # 批量读取失败时恢复逐项读取，维持原来的独立降级行为。
+            logger.warning("批量读取插件设置失败，回退单项读取: %s", exc)
+            values = None
+        result = {}
+        for plugin, key in zip(plugins, keys, strict=True):
+            try:
+                stored = (
+                    _decode_kv_json(key, values.get(key))
+                    if values is not None
+                    else await _get_kv_json(db, key)
+                )
+                result[plugin.slug] = self._merge_settings(plugin, stored)
+            except Exception as exc:
+                logger.warning("读取插件 %s 设置失败，已置 null: %s", plugin.slug, exc)
+                result[plugin.slug] = None
+        return result
 
     async def set_settings(
         self, db: AsyncSession, slug: str, settings: dict[str, Any]
@@ -1087,7 +1124,8 @@ class PluginManager:
             if unknown:
                 logger.warning("插件 %s settings 丢弃 schema 未声明的键: %s", slug, unknown)
                 settings = {k: v for k, v in settings.items() if k in props}
-        merged = {**(await self.get_settings(db, slug)), **settings}
+        stored = await _get_kv_json(db, f"{PLUGIN_SETTINGS_PREFIX}{slug}")
+        merged = {**self._merge_settings(row, stored), **settings}
         return await _set_kv_json(
             db,
             f"{PLUGIN_SETTINGS_PREFIX}{slug}",

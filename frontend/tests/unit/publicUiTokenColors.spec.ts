@@ -87,9 +87,12 @@ describe('公开页样式只能来自设计令牌', () => {
     const css = read('assets/css/main.css')
     expect(css).toMatch(/--color-primary-deep:\s+color-mix\(in oklab, hsl\(var\(--primary\)\) 70%, black\)/)
     for (const page of ['pages/login.vue', 'pages/register.vue']) {
-      expect(read(page), `${page} 的兜底渐变`).toContain('via-primary-deep')
-      expect(read(page), `${page} 不得把恒白文字压在随模式变亮的 --primary 上`).not.toContain('via-primary to-black')
+      expect(read(page)).toContain('<AuthWallpaperShell')
+      expect(read(page)).not.toContain('via-primary to-black')
     }
+    const page = 'components/AuthWallpaperShell.vue'
+    expect(read(page), '认证页的兜底渐变').toContain('via-primary-deep')
+    expect(read(page)).not.toContain('via-primary to-black')
   })
 
   it('实心语义底色不得配 alpha 悬停（前后台一起钉，这条与"是否公开页"无关）', () => {

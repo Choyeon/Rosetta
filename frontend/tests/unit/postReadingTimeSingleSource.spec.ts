@@ -89,8 +89,14 @@ describe('后端侧（两套出口同一条公式）', () => {
   })
 
   it('列表与详情出口都取持久化列（缺失回落 1，不给 0 分钟）', () => {
-    expect((blogApi.match(/reading_time=post\.reading_time or 1/g) ?? []).length)
-      .toBeGreaterThanOrEqual(5)
+    // 共用投影后，逐一检查列表与详情的响应模型，避免按重复代码的份数判断。
+    for (const model of ['PostListItemLocalized', 'PostLocalizedResponse']) {
+      const constructors = blogApi.match(new RegExp(model + '\\([\\s\\S]*?\\r?\\n {4}\\)', 'g')) ?? []
+      expect(constructors.length).toBeGreaterThan(0)
+      for (const constructor of constructors) {
+        expect(constructor).toMatch(/reading_time=(?:\w+\.reading_time|_reading_time) or 1,/)
+      }
+    }
     expect((blogApi.match(/"reading_time": post\.reading_time or 1/g) ?? []).length)
       .toBeGreaterThanOrEqual(1)
     expect(blogApi).toContain('_reading_time = post.reading_time')

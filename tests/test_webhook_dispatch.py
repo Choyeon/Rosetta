@@ -330,3 +330,71 @@ def _deliveries_for(endpoint_id):
 # ── 时间列 naive 口径 ──────────────────────────────────────────────────────
 # 由 tests/test_pg_dialect_guards.py 统一守卫（覆盖全部 naive 时间列，
 # 含 webhook / favorites / captcha_records），此处不再逐表重复断言。
+
+
+@pytest.mark.asyncio
+async def test_batch_probe_once_and_respects_subscription_changes(
+    db_session, clean_listeners, monkeypatch
+):
+    """连续发布的同类事件仅检查一次空订阅，下一批必须按新配置独立投递。"""
+    from sqlalchemy import event
+
+    await _make_endpoint(db_session, url="https://x.test/unused", events=["post.created"])
+    await db_session.commit()
+    wh.register_webhook_listeners()
+    calls = []
+    selects = []
+
+    def record(conn, cursor, statement, params, ctx, many):
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+
+    async def capture(name, payload, session):
+        calls.append((name, payload["id"]))
+        if payload["id"] == 2:
+            raise RuntimeError("one event failed")
+
+    async def publish():
+        for i in range(10):
+            await _hooks.do_action("photo.deleted", webhook_payload={"id": i, "album_id": 1})
+        await asyncio.gather(*list(wh._dispatch_tasks))
+
+    engine = db_session.bind.sync_engine
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        await publish()
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert len(selects) == 1
+    assert "secret" not in selects[0].lower()
+
+    await _make_endpoint(db_session, url="https://x.test/active", events=["photo.deleted"])
+    await db_session.commit()
+    monkeypatch.setattr(wh, "trigger_webhook", capture)
+    await publish()
+    assert sorted(calls) == [("photo.deleted", i) for i in range(10)]
+    assert not wh._dispatch_tasks
+
+
+@pytest.mark.asyncio
+async def test_batch_probe_failure_preserves_each_event(db_session, clean_listeners, monkeypatch):
+    """订阅预检失败时逐条投递，同一轮的其它事件类型不能被混入该批。"""
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    async def fail_probe(self, statement):
+        raise RuntimeError("probe unavailable")
+
+    calls = []
+
+    async def capture(name, payload, session):
+        calls.append((name, payload["id"]))
+
+    monkeypatch.setattr(AsyncSession, "scalars", fail_probe)
+    monkeypatch.setattr(wh, "trigger_webhook", capture)
+    wh.register_webhook_listeners()
+    events = [("photo.deleted", 1), ("post.deleted", 2), ("photo.deleted", 3)]
+    for name, item_id in events:
+        await _hooks.do_action(name, webhook_payload={"id": item_id})
+    await asyncio.gather(*list(wh._dispatch_tasks))
+    assert sorted(calls) == sorted(events)
+    assert not wh._dispatch_tasks

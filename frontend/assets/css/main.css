@@ -355,6 +355,22 @@
     cursor: pointer;
   }
 
+  /* 原生链接和按钮也要有键盘焦点。组件自己的 ring 仍由 utilities 层控制。 */
+  :where(a[href], button, summary, [tabindex="0"]):focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 3px;
+  }
+  :where(a[href], button, input, textarea, select, summary, [tabindex]):focus-visible {
+    scroll-margin-block: 5rem 2rem;
+  }
+  /* 高对比度模式会去掉 box-shadow，保留可见的系统轮廓。 */
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 2px solid Highlight !important;
+      outline-offset: 2px;
+    }
+  }
+
   /* Tailwind v4 不再从 tailwind.config.ts 读取 container.center，这里显式居中。
      v4 的 .container 也不带任何水平留白（v3 的 px-6 配置项同样没了），只写
      margin-inline:auto 会让 375px 下的正文/按钮直接贴住屏幕左右缘——后台页面、
@@ -527,6 +543,16 @@
 }
 
 @layer components {
+  /* 同一页可有数百个评论操作按钮。共享样式只发一次，尺寸、变体与调用方的
+     utility 仍优先。SVG 尺寸留在 buttonVariants，保持与图标自身工具类的优先级。 */
+  .ui-button {
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .ui-button svg {
+    @apply pointer-events-none shrink-0;
+  }
+
   /* ---- 页面过渡：<Transition name="page-fade" /> ----
      这里只有 enter 侧的位移，leave 侧多两条"看不见但会坏"的声明，都不是装饰：
 
@@ -676,6 +702,7 @@
   .prose-shadcn h2,
   .prose-shadcn h3,
   .prose-shadcn h4 {
+    text-wrap: pretty;
     scroll-margin-top: 5.5rem;
     font-weight: 700;
     line-height: 1.2;
@@ -727,7 +754,7 @@
     font-size: 0.875rem;
     line-height: 1.6;
   }
-  .prose-shadcn img { @apply rounded-xl my-8; }
+  .prose-shadcn img { @apply rounded-xl my-6 sm:my-8; }
   .prose-shadcn hr { @apply my-12 border-border; }
   /* 表格自己当滚动容器：列数多的 Markdown 表格 min-content 宽度会超过视口，
      整份文档因此出现横向滚动条（手机上表现为整页可左右拖、标题被推出屏幕）。

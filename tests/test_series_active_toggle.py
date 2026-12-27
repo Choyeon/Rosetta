@@ -26,17 +26,11 @@ from sqlalchemy import select
 
 from backend.models.blog import Post
 from backend.models.post_series import PostSeries
+from tests.response_helpers import unwrap_data as _unwrap
 
 SERIES = "/api/series"
 ADMIN_SERIES = "/api/admin/series"
 BLOG = "/api/blog"
-
-
-def _unwrap(body):
-    """两种形态都接：全局信封 ``{success, data}`` 与裸 list/dict。"""
-    if isinstance(body, dict) and "data" in body:
-        return body["data"]
-    return body
 
 
 async def _mk_series(db, slug: str, *, is_active: bool = True) -> PostSeries:

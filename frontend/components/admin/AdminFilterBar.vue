@@ -162,7 +162,7 @@ function doReset() {
          窄屏（<sm）用两列栅格而不是竖排堆叠：状态/分类这类 140px 窄控件并排一行，
          日期范围整行（两个 date input + 箭头压不进半列）。order-last 只是将日期条挪到
          本组末尾，避免它把状态与 #extraFilters 之间劈出一个空洞。 -->
-    <div class="grid grid-cols-2 gap-3 flex-1 sm:flex sm:flex-row sm:flex-wrap sm:items-center">
+    <div class="grid grid-cols-2 gap-3 flex-1 sm:flex sm:flex-row sm:flex-wrap sm:items-center min-w-0">
       <div class="relative col-span-2 sm:min-w-[240px] sm:flex-1 max-w-md">
         <Search class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
         <Input
@@ -195,13 +195,13 @@ function doReset() {
 
       <div
         v-if="showDateRange"
-        class="order-last col-span-2 flex flex-col sm:flex-row gap-2 sm:items-center rounded-[12px] border border-border/60 bg-background/60 px-3 py-2 sm:order-none"
+        class="order-last col-span-2 flex min-w-0 max-w-full flex-col sm:flex-row gap-2 sm:items-center rounded-[12px] border border-border/60 bg-background/60 px-3 py-2 sm:order-none"
       >
         <Tooltip>
           <TooltipTrigger as-child>
             <div class="flex items-center gap-1.5 shrink-0">
               <Calendar class="size-4 text-primary" />
-              <span class="text-xs font-medium text-muted-foreground hidden sm:inline">日期</span>
+              <span class="text-xs font-medium text-muted-foreground">日期</span>
             </div>
           </TooltipTrigger>
           <TooltipContent>
@@ -211,11 +211,12 @@ function doReset() {
           </TooltipContent>
         </Tooltip>
 
-        <div class="flex items-center gap-1.5 min-w-[160px]">
-          <div class="relative group flex-1">
+        <div class="flex min-w-0 flex-col gap-1.5 min-[480px]:flex-row min-[480px]:items-center">
+          <div class="flex min-w-0 flex-1 items-center gap-1">
+            <span class="shrink-0 text-sm text-muted-foreground min-[480px]:hidden">开始</span>
             <input
               type="date"
-              class="h-8 min-w-0 flex-1 rounded-[8px] border border-transparent bg-transparent px-2.5 text-sm text-foreground transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 focus:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+              class="h-10 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-base text-foreground sm:h-8 sm:w-36 sm:border-transparent sm:bg-transparent sm:text-sm transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 focus:bg-background disabled:cursor-not-allowed disabled:opacity-50"
               :value="localStart ?? ''"
               :max="startMax"
               aria-label="开始日期"
@@ -225,7 +226,7 @@ function doReset() {
             <button
               v-if="localStart"
               type="button"
-              class="pointer-events-auto absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity rounded-full p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground"
+              class="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:size-7"
               title="清除开始日期"
               @click="clearStart"
             >
@@ -233,13 +234,17 @@ function doReset() {
             </button>
           </div>
 
-          <span class="text-muted-foreground text-xs shrink-0 select-none px-0.5">→</span>
+          <span
+            class="hidden shrink-0 select-none px-0.5 text-xs text-muted-foreground min-[480px]:inline"
+            aria-hidden="true"
+          >→</span>
 
-          <div class="relative group flex-1">
+          <div class="flex min-w-0 flex-1 items-center gap-1">
+            <span class="shrink-0 text-sm text-muted-foreground min-[480px]:hidden">结束</span>
             <input
               ref="endInputRef"
               type="date"
-              class="h-8 min-w-0 flex-1 rounded-[8px] border border-transparent bg-transparent px-2.5 text-sm text-foreground transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 focus:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+              class="h-10 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-base text-foreground sm:h-8 sm:w-36 sm:border-transparent sm:bg-transparent sm:text-sm transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 focus:bg-background disabled:cursor-not-allowed disabled:opacity-50"
               :value="localEnd ?? ''"
               :min="endMin"
               :max="endMax"
@@ -250,7 +255,7 @@ function doReset() {
             <button
               v-if="localEnd"
               type="button"
-              class="pointer-events-auto absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity rounded-full p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground"
+              class="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:size-7"
               title="清除结束日期"
               @click="clearEnd"
             >

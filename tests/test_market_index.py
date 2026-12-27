@@ -7,7 +7,7 @@ Task B：市场索引 + 一键安装 + mods_schema 校验（TDD 最小冒烟）�
   3. ThemeManager.set_mods() 通过 mods_schema 校验 + 非法值被拒（MODS_SCHEMA_VIOLATION）
   4. set_mods 合法值成功写入
 
-注：不依赖真实后端 OOBE 完成；路由存在性通过 TestClient(app) 断言「非 404」，
+注：不依赖真实后端 OOBE 完成；路由存在性通过隔离 client 断言「非 404」，
 缓存/校验走纯单元路径。
 """
 
@@ -178,55 +178,16 @@ def test_fetch_market_index_expired_ttl_fetches_remote(tmp_path: Path):
 # ── API：市场路由存在性（非 404 断言） ─────────────────────────────────────
 
 
-def test_plugin_market_route_registered():
-    """GET /api/admin/plugins/market 必须路由注册成功（绝不能 404）。
-
-    未通过 OOBE → 返回 503/401 均合法；只禁止 404。
-    """
-    from fastapi.testclient import TestClient
-
-    from backend.main import app
-
-    with TestClient(app) as client:
-        resp = client.get("/api/admin/plugins/market")
-        assert resp.status_code != 404, (
-            f"plugins market route not registered, status={resp.status_code}"
-        )
+@pytest.mark.parametrize("kind", ["plugins", "themes"])
+async def test_market_route_registered(client, kind):
+    """用隔离客户端检查路由，避免启动真实应用并同步开发库的插件和主题。"""
+    response = await client.get(f"/api/admin/{kind}/market")
+    assert response.status_code != 404
 
 
-def test_theme_market_route_registered():
-    """GET /api/admin/themes/market 必须路由注册成功（绝不能 404）。"""
-    from fastapi.testclient import TestClient
-
-    from backend.main import app
-
-    with TestClient(app) as client:
-        resp = client.get("/api/admin/themes/market")
-        assert resp.status_code != 404, (
-            f"themes market route not registered, status={resp.status_code}"
-        )
-
-
-def test_plugin_market_install_route_registered():
-    from fastapi.testclient import TestClient
-
-    from backend.main import app
-
-    with TestClient(app) as client:
-        resp = client.post("/api/admin/plugins/market/some-slug/install")
-        # 允许 401/503/404(后端逻辑)，但禁止 FastAPI 路由级 404 带 msg "Not Found"
-        if resp.status_code == 404:
-            body = resp.text or ""
-            assert "Not Found" not in body, "plugins market install route not registered"
-
-
-def test_theme_market_install_route_registered():
-    from fastapi.testclient import TestClient
-
-    from backend.main import app
-
-    with TestClient(app) as client:
-        resp = client.post("/api/admin/themes/market/some-slug/install")
-        if resp.status_code == 404:
-            body = resp.text or ""
-            assert "Not Found" not in body, "themes market install route not registered"
+@pytest.mark.parametrize("kind", ["plugins", "themes"])
+async def test_market_install_route_registered(client, kind):
+    """允许应用层找不到市场条目，但不允许 FastAPI 路由缺失。"""
+    response = await client.post(f"/api/admin/{kind}/market/some-slug/install")
+    if response.status_code == 404:
+        assert "Not Found" not in response.text

@@ -104,15 +104,12 @@ async def list_admin_plugins(
     # 「可升级」以磁盘清单版本为准（列表是唯一消费点：Badge + 升级按钮的 disabled）。
     # 目录扫描是阻塞 IO，放线程里跑，别占事件循环。
     disk_versions = await asyncio.to_thread(plugin_versions_on_disk)
+    settings = await pm.page_settings(db, plugins)
     data = []
     for p in plugins:
         out = PluginOut.model_validate(p)
         out.update_available = is_newer(disk_versions.get(p.slug), out.version)
-        try:
-            out.settings = await pm.get_settings(db, p.slug)
-        except Exception as exc:
-            logger.warning("list_plugins: 读取 %s settings 失败，已置 null: %s", p.slug, exc)
-            out.settings = None
+        out.settings = settings[p.slug]
         data.append(out)
     total_pages = (total + per_page - 1) // per_page if per_page else 1
     return {

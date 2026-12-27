@@ -26,17 +26,11 @@ from backend.core.i18n import LANGUAGE_CODES
 from backend.models.blog import Post
 from backend.models.post_series import PostSeries
 from backend.utils.compat import utc_now_naive
+from tests.response_helpers import unwrap_data as _unwrap
 
 SERIES = "/api/series"
 ADMIN_SERIES = "/api/admin/series"
 BLOG = "/api/blog"
-
-
-def _unwrap(body):
-    """详情/管理口两种形态都接：全局信封 ``{success, data}`` 与裸 dict。"""
-    if isinstance(body, dict) and "data" in body:
-        return body["data"]
-    return body
 
 
 async def _mk_series(db, slug: str, *, is_active: bool = True) -> PostSeries:

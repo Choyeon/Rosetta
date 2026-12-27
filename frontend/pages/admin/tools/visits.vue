@@ -237,7 +237,7 @@
             <Input
               id="visit-ip"
               v-model="draftIp"
-              class="w-40 rounded-xl font-mono text-xs"
+              class="w-40 rounded-xl font-mono sm:text-xs"
               placeholder="203.0.113"
             />
           </div>
@@ -251,7 +251,7 @@
             <Input
               id="visit-path"
               v-model="draftPath"
-              class="w-40 rounded-xl font-mono text-xs"
+              class="w-40 rounded-xl font-mono sm:text-xs"
               placeholder="/posts/"
             />
           </div>

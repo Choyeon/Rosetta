@@ -170,13 +170,13 @@
                   <CalendarDays class="size-3.5 text-primary" />
                   按创建日期范围筛选（选完开始会自动弹出结束）
                 </Label>
-                <div class="flex items-center gap-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2.5">
-                  <div class="relative group flex-1">
+                <div class="flex min-w-0 flex-col gap-2 min-[520px]:flex-row min-[520px]:items-center rounded-xl border border-border/60 bg-background/60 px-3 py-2.5">
+                  <div class="flex min-w-0 flex-1 items-center gap-1">
                     <input
                       id="export-from-date"
                       v-model="exportForm.fromDate"
                       type="date"
-                      class="w-full h-9 rounded-lg border border-transparent bg-transparent px-2.5 text-sm text-foreground transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:bg-background"
+                      class="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-transparent bg-transparent px-2.5 text-base sm:text-sm text-foreground transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:bg-background"
                       :max="startMax"
                       placeholder="开始日期（含）"
                       @change="onFromChange"
@@ -184,20 +184,20 @@
                     <button
                       v-if="exportForm.fromDate"
                       type="button"
-                      class="pointer-events-auto absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity rounded-full p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground"
+                      class="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:size-7"
                       aria-label="清除开始日期"
                       @click="exportForm.fromDate = ''"
                     >
                       <X class="size-3.5" />
                     </button>
                   </div>
-                  <ChevronRight class="size-4 text-muted-foreground shrink-0" />
-                  <div class="relative group flex-1">
+                  <ChevronRight class="hidden min-[520px]:block size-4 text-muted-foreground shrink-0" />
+                  <div class="flex min-w-0 flex-1 items-center gap-1">
                     <input
                       ref="exportToDateInputRef"
                       v-model="exportForm.toDate"
                       type="date"
-                      class="w-full h-9 rounded-lg border border-transparent bg-transparent px-2.5 text-sm text-foreground transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:bg-background"
+                      class="w-full min-w-0 h-10 sm:h-9 rounded-lg border border-transparent bg-transparent px-2.5 text-base sm:text-sm text-foreground transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus:bg-background"
                       :min="endMin"
                       :max="endMax"
                       placeholder="结束日期（含）"
@@ -206,7 +206,7 @@
                     <button
                       v-if="exportForm.toDate"
                       type="button"
-                      class="pointer-events-auto absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity rounded-full p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground"
+                      class="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:size-7"
                       aria-label="清除结束日期"
                       @click="exportForm.toDate = ''"
                     >

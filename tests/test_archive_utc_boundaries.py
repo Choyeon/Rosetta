@@ -18,7 +18,6 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.requests import Request
 
 from backend.api import blog as blog_api
 from backend.core.cache import cache
@@ -30,25 +29,11 @@ from backend.repositories.post import (
     utc_year_month,
     utc_year_range,
 )
+from tests.post_helpers import archive_request
 
 # 隔离用：测试独有年份（过去年份，否则会被「定时未到」判据过滤）+ 独立语言。
 YEAR = 2015
 LANG = "zh_Hant"
-
-
-def _request() -> Request:
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "method": "GET",
-        "path": "/api/blog/archive",
-        "headers": [],
-        "query_string": b"",
-        "client": ("127.0.0.1", 50000),
-        "server": ("127.0.0.1", 8000),
-        "scheme": "http",
-    }
-    return Request(scope)
 
 
 def _post(author_id: int, slug: str, published_at: datetime) -> Post:
@@ -129,7 +114,7 @@ async def test_year_and_month_exits_agree_on_boundary_posts(
         db_session.add(_post(test_user.id, slug, published_at))
     await db_session.commit()
 
-    yearly = await blog_api.get_archive_by_year(YEAR, _request(), db_session, LANG)
+    yearly = await blog_api.get_archive_by_year(YEAR, archive_request(), db_session, LANG)
     months = {group["month"]: group for group in yearly}
     assert sorted(months, reverse=True) == [12, 9, 8]
     assert all(group["count"] == len(group["posts"]) == 1 for group in months.values())
@@ -139,18 +124,20 @@ async def test_year_and_month_exits_agree_on_boundary_posts(
     assert [p["slug"] for p in months[12]["posts"]] == ["utc-dec-last"]
 
     # 月页：同一个月必须拿到同一批文章；相邻月不得串入
-    sep = await blog_api.get_archive_by_month(YEAR, 9, _request(), db_session, LANG, 1, 20)
+    sep = await blog_api.get_archive_by_month(YEAR, 9, archive_request(), db_session, LANG, 1, 20)
     assert sep["count"] == 1
     assert [p["slug"] for p in sep["posts"]] == ["utc-sep-first"]
 
-    aug = await blog_api.get_archive_by_month(YEAR, 8, _request(), db_session, LANG, 1, 20)
+    aug = await blog_api.get_archive_by_month(YEAR, 8, archive_request(), db_session, LANG, 1, 20)
     assert [p["slug"] for p in aug["posts"]] == ["utc-aug-last"]
 
-    dec = await blog_api.get_archive_by_month(YEAR, 12, _request(), db_session, LANG, 1, 20)
+    dec = await blog_api.get_archive_by_month(YEAR, 12, archive_request(), db_session, LANG, 1, 20)
     assert [p["slug"] for p in dec["posts"]] == ["utc-dec-last"]
 
     # 跨年那篇只能出现在 2016-01
-    jan = await blog_api.get_archive_by_month(YEAR + 1, 1, _request(), db_session, LANG, 1, 20)
+    jan = await blog_api.get_archive_by_month(
+        YEAR + 1, 1, archive_request(), db_session, LANG, 1, 20
+    )
     assert [p["slug"] for p in jan["posts"]] == ["utc-jan-first"]
 
     # 归档统计的年份分桶与年度页同口径

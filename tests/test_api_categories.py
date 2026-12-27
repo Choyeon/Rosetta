@@ -6,8 +6,9 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.cache import cache, make_cache_key
+from backend.core.cache import cache
 from backend.models.blog import Category, Post, Tag, post_tags
+from tests.post_helpers import seed_stale_post_caches
 
 
 class TestCategoryList:
@@ -264,16 +265,6 @@ class TestCategoryTagCacheInvalidation:
     `categories`/`tags`，导致改分类名后文章页在 TTL 内仍显示旧分类。
     """
 
-    @staticmethod
-    async def _seed_stale(slug: str):
-        detail_key = make_cache_key("post", slug, "zh")
-        list_key = make_cache_key("posts", "list", "zh")
-        await cache.set(detail_key, {"stale": True}, ttl=600)
-        await cache.set(list_key, {"stale": True}, ttl=600)
-        assert await cache.get(detail_key) is not None
-        assert await cache.get(list_key) is not None
-        return detail_key, list_key
-
     @pytest.mark.asyncio
     async def test_update_category_clears_post_caches(
         self,
@@ -282,7 +273,7 @@ class TestCategoryTagCacheInvalidation:
         test_category: Category,
         test_post: Post,
     ):
-        detail_key, list_key = await self._seed_stale(test_post.slug)
+        detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
         resp = await client.put(
             f"/api/blog/categories/{test_category.id}",
@@ -309,7 +300,7 @@ class TestCategoryTagCacheInvalidation:
         test_post.category_id = category.id
         await db_session.commit()
 
-        detail_key, list_key = await self._seed_stale(test_post.slug)
+        detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
         resp = await client.delete(
             f"/api/blog/categories/{category.id}",
@@ -334,7 +325,7 @@ class TestCategoryTagCacheInvalidation:
         )
         await db_session.commit()
 
-        detail_key, list_key = await self._seed_stale(test_post.slug)
+        detail_key, list_key = await seed_stale_post_caches(test_post.slug)
 
         resp = await client.put(
             f"/api/blog/tags/{test_tag.id}",

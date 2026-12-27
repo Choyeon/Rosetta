@@ -118,3 +118,18 @@ html[data-layout-scope="admin"] .no-glow:hover,
 html[data-layout-scope="admin"] .no-glow:focus-within {
   outline: none;
 }
+
+/* 保留整行选中反馈，鼠标悬停与键盘进入操作列时都能辨认当前行。 */
+html[data-layout-scope="admin"] tbody tr[data-state="selected"] {
+  background-color: hsl(var(--primary) / 0.1);
+}
+html[data-layout-scope="admin"] tbody tr[data-state="selected"]:is(:hover, :focus-within) {
+  background-color: hsl(var(--primary) / 0.15);
+}
+html[data-layout-scope="admin"] tbody tr:not([data-state="selected"]):focus-within {
+  background-color: hsl(var(--muted) / 0.65);
+}
+html[data-layout-scope="admin"].dark input[type="date"],
+html[data-layout-scope="admin"].dark input[type="datetime-local"] {
+  color-scheme: dark;
+}

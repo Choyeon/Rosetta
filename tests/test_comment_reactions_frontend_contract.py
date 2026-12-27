@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.main import app
+from tests.contract_helpers import api_operations
 
 REPO = Path(__file__).resolve().parents[1]
 COMPOSABLE = REPO / "frontend" / "composables" / "useComments.ts"
@@ -38,18 +38,6 @@ FRONTEND_CONSUMED = [
     ),
 ]
 
-_VERBS = ("get", "post", "put", "patch", "delete")
-
-
-def _operations() -> set[str]:
-    spec = app.openapi()
-    out: set[str] = set()
-    for path, item in spec["paths"].items():
-        for verb in _VERBS:
-            if item.get(verb) is not None:
-                out.add(f"{verb.upper()} {path}")
-    return out
-
 
 def _frontend_text() -> str:
     return "\n".join(f.read_text(encoding="utf-8") for f in (COMPOSABLE, COMMENT_ITEM))
@@ -57,7 +45,7 @@ def _frontend_text() -> str:
 
 @pytest.mark.parametrize(("operation", "literal", "where"), FRONTEND_CONSUMED)
 def test_reaction_operation_exists_and_has_a_frontend_call_site(operation, literal, where):
-    ops = _operations()
+    ops = api_operations()
     assert operation in ops, f"后端已无 {operation}；前端消费点需要同步撤销"
     assert literal in _frontend_text(), f"{where} 里找不到 {operation} 的调用字面量 {literal}"
 

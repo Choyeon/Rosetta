@@ -17,7 +17,8 @@ from __future__ import annotations
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.blog import Comment, Post, post_likes
+from backend.models.blog import Post
+from backend.repositories.post_queries import post_engagement_counts
 
 
 async def add_hot_score(db: AsyncSession, post_id: int, delta: int) -> None:
@@ -39,23 +40,7 @@ async def recompute_hot_score(db: AsyncSession, post_id: int) -> int:
     likes 由 post_likes 关联表计数（Post 无 likes_count 列）。
     """
     row = await db.execute(
-        select(
-            func.coalesce(Post.views, 0),
-            func.coalesce(
-                select(func.count())
-                .where(post_likes.c.post_id == post_id)
-                .correlate(Post)
-                .scalar_subquery(),
-                0,
-            ),
-            func.coalesce(
-                select(func.count())
-                .where(Comment.post_id == post_id, Comment.active.is_(True))
-                .correlate(Post)
-                .scalar_subquery(),
-                0,
-            ),
-        ).where(Post.id == post_id)
+        select(func.coalesce(Post.views, 0), *post_engagement_counts()).where(Post.id == post_id)
     )
     views, likes, comments = row.one()
     new_score = int(views) + int(likes) * 5 + int(comments) * 3
@@ -70,26 +55,9 @@ async def recompute_all_hot_scores(db: AsyncSession) -> int:
     相关子查询，一次往返覆盖全表，避免逐行查询。返回受影响行数（部分驱动对带
     子查询的 UPDATE 返回 -1/None，这里尽力而为）。
     """
+    likes, comments = post_engagement_counts()
     result = await db.execute(
-        update(Post).values(
-            hot_score=func.coalesce(Post.views, 0)
-            + func.coalesce(
-                select(func.count())
-                .where(post_likes.c.post_id == Post.id)
-                .correlate(Post)
-                .scalar_subquery(),
-                0,
-            )
-            * 5
-            + func.coalesce(
-                select(func.count())
-                .where(Comment.post_id == Post.id, Comment.active.is_(True))
-                .correlate(Post)
-                .scalar_subquery(),
-                0,
-            )
-            * 3
-        )
+        update(Post).values(hot_score=func.coalesce(Post.views, 0) + likes * 5 + comments * 3)
     )
     await db.commit()
     return result.rowcount or 0

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.main import app
 from backend.models.user import User, UserPreference
+from tests.response_helpers import unwrap_payload_or_empty_dict as _payload
 
 PUBLIC_SWITCH_KEYS = {
     "public_profile",
@@ -34,12 +35,6 @@ PUBLIC_SWITCH_KEYS = {
 
 WEBSITE_URL = "https://choyeon.test"
 GITHUB_URL = "https://github.com/choyeon"
-
-
-def _payload(body: dict) -> dict:
-    if isinstance(body, dict) and "data" in body and "success" in body:
-        return body["data"] or {}
-    return body or {}
 
 
 async def _set_social_profile(db_session: AsyncSession, user: User) -> None:
