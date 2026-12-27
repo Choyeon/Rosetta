@@ -70,10 +70,12 @@ describe('文章页上下篇/相关推荐的 SSR 直出', () => {
   })
 
   it('客户端挂载只补收藏态，不再补取上下篇与推荐', () => {
-    const body = fnBody('loadLikeAndFavoriteState')
-    expect(body).not.toContain('fetchAdjacent')
-    expect(body).not.toContain('fetchSimilarPosts')
-    expect(body).toContain('await loadFavoriteState(pid)')
+    const body = fnBody('loadFavoriteState')
+    expect(body).toContain('checkFavorites')
+    expect(src).toContain('loadFavoriteState(post.value?.id)')
+    // 除声明和正文载荷外，挂载、激活、切换文章均不得发第二次请求。
+    expect(src.match(/\bfetchAdjacent\(/g)).toHaveLength(2)
+    expect(src.match(/\bfetchSimilarPosts\(/g)).toHaveLength(2)
     expect(src).not.toContain('loadSimilarAndLikeState')
   })
 

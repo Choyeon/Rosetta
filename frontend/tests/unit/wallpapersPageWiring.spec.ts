@@ -22,8 +22,17 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { Storage } from 'happy-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import AuthWallpaperShell from '~~/components/AuthWallpaperShell.vue'
+import { useBingWallpaper } from '~~/composables/useBingWallpaper'
 import { bingProxyUrl, parseBingArchive } from '~~/lib/bing-image'
+
+const fetchMock = vi.hoisted(() => vi.fn())
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ public: { apiBase: '/custom' } }) }))
+vi.mock('#build/fetch.mjs', () => ({ $fetch: fetchMock }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
 const ROOT = resolve(__dirname, '..', '..')
 const page = readFileSync(resolve(ROOT, 'pages/wallpapers.vue'), 'utf8')
@@ -64,6 +73,107 @@ describe('Bing 站内代理直链（lib/bing-image.ts 单源）', () => {
     expect(bingProxyUrl('')).toBe('')
     expect(bingProxyUrl('   ')).toBe('')
     expect(bingProxyUrl('data:image/svg+xml;base64,AAA')).toBe('data:image/svg+xml;base64,AAA')
+  })
+})
+
+describe('登录、注册壁纸缓存', () => {
+  const key = 'bing_wallpaper_cache_v1'
+  const row = { full_url: '/th?id=full', uhd_url: '/th?id=uhd', copyright_link: 'https://example.org' }
+
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', new Storage())
+    fetchMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('首次请求和后台刷新都代理原图与 UHD，命中缓存时先返回已有数据', async () => {
+    const { fetchWallpapers } = useBingWallpaper()
+    fetchMock.mockResolvedValueOnce({ images: [row] })
+    const initial = await fetchWallpapers()
+    expect(fetchMock).toHaveBeenCalledWith('/bing/wallpapers', { baseURL: '/custom', query: { n: 8, market: 'zh-CN' } })
+    expect(initial[0]).toMatchObject({
+      fullUrl: bingProxyUrl(row.full_url, '/custom'),
+      uhdUrl: bingProxyUrl(row.uhd_url, '/custom'),
+      copyrightlink: row.copyright_link
+    })
+    fetchMock.mockResolvedValueOnce({ images: [{ full_url: '/new', uhd_url: '/new-uhd' }] })
+    const { fetchWallpapers: reopen, images } = useBingWallpaper()
+    expect(await reopen()).toEqual(initial)
+    await flushPromises()
+    expect(images.value[0]).toMatchObject({
+      fullUrl: bingProxyUrl('/new', '/custom'),
+      uhdUrl: bingProxyUrl('/new-uhd', '/custom')
+    })
+    expect(JSON.parse(localStorage.getItem(key)!).images).toEqual(images.value)
+  })
+
+  it('并发刷新只请求一次，缩略图走代理，较短的新列表仍可切换', async () => {
+    localStorage.setItem('bing_wallpaper_idx', '7')
+    const wallpaper = useBingWallpaper()
+    fetchMock.mockResolvedValueOnce({ images: [row, { ...row, urlbase: '/th?id=prev' }] })
+    const first = wallpaper.fetchWallpapers()
+    const second = wallpaper.fetchWallpapers()
+    expect(wallpaper.loading.value).toBe(true)
+    await Promise.all([first, second])
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(wallpaper.loading.value).toBe(false)
+    expect(wallpaper.currentIdx.value).toBe(1)
+    expect(wallpaper.currentThumbUrl.value).toBe(bingProxyUrl('/th?id=prev_150x150.jpg', '/custom'))
+    wallpaper.selectDay(0)
+    expect(wallpaper.currentThumbUrl.value).toBe(bingProxyUrl(row.full_url, '/custom'))
+    expect(localStorage.getItem('bing_wallpaper_idx')).toBe('0')
+  })
+
+  it('过期缓存不参与首屏，失败不写空数据，重试时可恢复', async () => {
+    const stale = JSON.stringify({ ts: Date.now() - 3600_001, images: [{ title: '过期' }] })
+    localStorage.setItem(key, stale)
+    fetchMock.mockResolvedValueOnce({ images: [] })
+    const wallpaper = useBingWallpaper()
+    expect(await wallpaper.fetchWallpapers()).toEqual([])
+    expect(wallpaper.currentImage.value).toBeNull()
+    expect(localStorage.getItem(key)).toBe(stale)
+    fetchMock.mockResolvedValueOnce({ images: [row] })
+    await wallpaper.fetchWallpapers()
+    expect(wallpaper.getBingOfficialLink(wallpaper.currentImage.value)).toBe(row.copyright_link)
+  })
+
+  it('缓存中的版权链接或标题损坏时仍可使用表单和切换壁纸', async () => {
+    const images = [
+      { title: '海岸', copyright: '© A', copyrightlink: 42, fullUrl: '/custom/a' },
+      { title: {}, copyright: '© B', fullUrl: '/custom/b' }
+    ]
+    localStorage.setItem(key, JSON.stringify({ ts: Date.now(), images }))
+    fetchMock.mockResolvedValueOnce({ images: [] })
+    const wallpaper = useBingWallpaper()
+    await wallpaper.fetchWallpapers()
+    const wrapper = mount(AuthWallpaperShell, {
+      props: { wallpaper, bingWallpaperEnabled: true, heading: '登录', title: '', description: '', errorMessage: '' },
+      slots: { default: '<form><input /></form>' },
+      global: { stubs: { NuxtLink: true } }
+    })
+    expect(wrapper.get('a').attributes('href')).toBe(`https://www.bing.com/search?q=${encodeURIComponent('海岸')}`)
+    await wrapper.get('button[title="auth.prevDay"]').trigger('click')
+    expect(wrapper.get('a').attributes('href')).toBe('https://www.bing.com')
+    expect(wrapper.find('form input').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it.each(['空列表', '请求失败'])('后台刷新遇到%s时保留当前壁纸与缓存', async (reason) => {
+    const cached = JSON.stringify({ ts: Date.now(), images: [{ title: '旧壁纸' }] })
+    localStorage.setItem(key, cached)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    if (reason === '空列表') fetchMock.mockResolvedValueOnce({ images: [] })
+    else fetchMock.mockRejectedValueOnce(new Error('offline'))
+    const wallpaper = useBingWallpaper()
+    await wallpaper.fetchWallpapers()
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(wallpaper.currentImage.value?.title).toBe('旧壁纸')
+    expect(localStorage.getItem(key)).toBe(cached)
   })
 })
 
@@ -140,9 +250,8 @@ describe('/wallpapers 页面接线', () => {
     expect(lib).toContain('export function bingProxyUrl(')
     expect(lib, '站内原链只允许出现在拼装那一句').not.toMatch(/cn\.bing\.com\/th/)
     expect(composable).toContain('import { bingProxyUrl } from \'~~/lib/bing-image\'')
-    expect(composable).toContain('bingProxyUrl(rawUrl, apiBase.value || \'/api\')')
-    expect(composable).toContain('fullUrl: proxiedBingUrl(fullUrl)')
-    expect(composable).toContain('uhdUrl: proxiedBingUrl(uhdUrl)')
+    expect(readFileSync(resolve(ROOT, 'components/AuthWallpaperShell.vue'), 'utf8'))
+      .not.toMatch(/bing\.com[^\n]*150x150/)
     expect(composable, '第二个内联实现 = 两处会各自漂移').not.toContain('/bing/image?src=')
   })
 

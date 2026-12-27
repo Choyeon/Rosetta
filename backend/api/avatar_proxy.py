@@ -100,9 +100,6 @@ def _is_allowed_host(url: str) -> bool:
     return False
 
 
-_FB = str | int | bool | None
-
-
 async def _proxy_and_validate(url: str) -> StreamingResponse | RedirectResponse:
     """流式代理上游图片；若状态码/Content-Type 不是图片，安全跳转最终兜底。
 

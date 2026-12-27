@@ -540,6 +540,12 @@ class TestPostLike:
             headers=auth_headers,
         )
         assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "message": "点赞成功",
+            "liked": True,
+            "likes_count": 1,
+        }
 
     @pytest.mark.asyncio
     async def test_unlike_post(self, client: AsyncClient, auth_headers: dict, test_post: Post):
@@ -553,6 +559,12 @@ class TestPostLike:
             headers=auth_headers,
         )
         assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "message": "已取消点赞",
+            "liked": False,
+            "likes_count": 0,
+        }
 
     @pytest.mark.asyncio
     async def test_like_unauthorized(self, client: AsyncClient, test_post: Post):

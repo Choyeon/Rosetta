@@ -8,15 +8,19 @@ from backend.models.blog import Comment, Post, post_likes
 from backend.models.user import User
 
 
+def post_like_count(post_id: int | InstrumentedAttribute[int] = Post.id) -> Label[int]:
+    """外层的「我的点赞」也查询 post_likes，只允许子查询关联 Post。"""
+    likes = select(func.count()).where(post_likes.c.post_id == post_id)
+    return likes.correlate(Post).scalar_subquery().label("likes_count")
+
+
 def post_engagement_counts(
     post_id: int | InstrumentedAttribute[int] = Post.id,
 ) -> tuple[Label[int], Label[int]]:
     """按文章索引分别计数，避免点赞和评论联接产生乘积。单篇查询可直接传 id。"""
-    likes = select(func.count()).where(post_likes.c.post_id == post_id)
     comments = select(func.count()).where(Comment.post_id == post_id, Comment.active.is_(True))
-    # 我的点赞列表的外层也包含 post_likes，只有 Post 可以与外层关联。
     return (
-        likes.correlate(Post).scalar_subquery().label("likes_count"),
+        post_like_count(post_id),
         comments.correlate(Post).scalar_subquery().label("comments_count"),
     )
 

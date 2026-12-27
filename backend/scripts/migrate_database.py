@@ -28,7 +28,7 @@ import asyncio
 import logging
 import sys
 import time
-from collections.abc import AsyncGenerator, Callable, Iterable
+from collections.abc import AsyncGenerator, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -279,7 +279,6 @@ async def _copy_table(
     dst_session: AsyncSession,
     table: Table,
     stats: MigrationStats,
-    progress_cb: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[int, int]:
     """拷贝单表，返回 (src_count, inserted)。
     策略：
@@ -318,22 +317,13 @@ async def _copy_table(
         # rowcount 不一定可靠，直接返回 len(chunk) 作为近似（有冲突时会小）
         return r.rowcount or 0
 
-    progress_cb and progress_cb(
-        stats.to_progress("copy", table=table_name, rows_src=src_count, rows_done=0)
-    )
-
-    streamed = 0
     async for row in await src_session.stream(stmt.execution_options(yield_per=_CHUNK_SIZE)):
         # row 是 Row，键是列名
         insert_values_list.append(dict(zip((c.name for c in cols), row)))
-        streamed += 1
         if len(insert_values_list) >= _CHUNK_SIZE:
             inserted += await _flush_chunk(insert_values_list)
             stats.rows_done += len(insert_values_list)
             insert_values_list.clear()
-            progress_cb and progress_cb(
-                stats.to_progress("copy", table=table_name, rows_src=src_count, rows_done=streamed)
-            )
 
     if insert_values_list:
         inserted += await _flush_chunk(insert_values_list)
@@ -472,16 +462,11 @@ async def run_migration(
             dst_engine, expire_on_commit=False, class_=AsyncSession
         )
 
-        def _cb(p: dict[str, Any]):
-            pass
-
         for table in ordered_src:
             src_s = src_session_cls()
             dst_s = dst_session_cls()
             try:
-                src_count, inserted = await _copy_table(
-                    src_s, dst_s, table, stats, progress_cb=lambda p: None
-                )
+                src_count, inserted = await _copy_table(src_s, dst_s, table, stats)
                 stats.tables_done += 1
                 yield stats.to_progress(
                     "copy",

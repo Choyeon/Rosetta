@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer, selectinload
+from sqlalchemy.orm import defer, load_only, selectinload
 
 from backend.core.auth import DB, CurrentStaff, CurrentUser, CurrentUserOptional
 from backend.core.cache import (
@@ -44,7 +44,11 @@ from backend.core.i18n import (
 )
 from backend.core.plugin_bus import bus
 from backend.repositories.post import utc_month_range, utc_year_month, utc_year_range
-from backend.repositories.post_queries import post_card_relations, post_engagement_counts
+from backend.repositories.post_queries import (
+    post_card_relations,
+    post_engagement_counts,
+    post_like_count,
+)
 from backend.services._avatar_helpers import resolved_for_user
 from backend.services.content_renderer import (
     render_content,
@@ -113,6 +117,7 @@ from backend.schemas import (
     PaginatedResponse,
     PostCreate,
     PostEditResponse,
+    PostLikeResponse,
     PostListItemLocalized,
     PostLocalizedResponse,
     PostSeriesBrief,
@@ -1742,75 +1747,84 @@ async def delete_post(post_id: int, current_user: CurrentStaff, db: DB):
 
 @router.post(
     "/posts/{post_id}/like",
-    response_model=BaseResponse,
+    response_model=PostLikeResponse,
     summary="点赞/取消点赞",
-    description="切换文章点赞状态。",
+    description="登录用户切换文章点赞状态，返回操作后的个人状态和文章总点赞数。",
 )
 async def toggle_like(post_id: int, current_user: CurrentUser, db: DB):
-    """点赞/取消点赞"""
-    result = await db.execute(
-        select(Post).options(selectinload(Post.likes)).where(Post.id == post_id)
-    )
-    post = result.scalar_one_or_none()
-
-    if not post:
+    """只修改当前用户的一条关联，避免加载文章正文和所有点赞用户。"""
+    # PostgreSQL 上先锁定要更新热度的文章，使同一文章的切换与计数按顺序执行。
+    if await db.scalar(select(Post.id).where(Post.id == post_id).with_for_update()) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="文章不存在",
         )
 
-    if current_user in post.likes:
-        post.likes.remove(current_user)
-        # 取消点赞：热度 -5（增量维护 hot_score 物化列，与 ranking 公式一致）。
-        await add_hot_score(db, post_id, -5)
-        await invalidate_cache("posts")
-        return BaseResponse(message="已取消点赞")
-    else:
-        post.likes.append(current_user)
-        # 点赞：热度 +5。
-        await add_hot_score(db, post_id, 5)
-        await invalidate_cache("posts")
-        return BaseResponse(message="点赞成功")
+    # 复合主键保证最多删一行。若原先未点赞，则插入这一对关联。
+    removed = await db.execute(
+        post_likes.delete().where(
+            post_likes.c.post_id == post_id, post_likes.c.user_id == current_user.id
+        )
+    )
+    liked = removed.rowcount == 0
+    if liked:
+        await db.execute(post_likes.insert().values(post_id=post_id, user_id=current_user.id))
+    await add_hot_score(db, post_id, 5 if liked else -5)
+    count = await db.scalar(select(post_like_count(post_id)))
+    await invalidate_cache("posts")
+    return PostLikeResponse(
+        message="点赞成功" if liked else "已取消点赞", liked=liked, likes_count=count
+    )
 
 
 @router.post(
     "/posts/{post_id}/view",
-    response_model=BaseResponse,
+    response_model=PostLikeResponse,
     summary="记录阅读历史",
     description=(
         "登录用户打开文章后回调一次，写入或刷新该用户在 `post_view_histories` 里的阅读记录。"
-        "周期榜（day/week/month）的 `recent_views` 与个人中心「阅读历史」都以这张表为数据源。"
+        "同时返回本人的点赞状态和当前点赞总数，用于校正公开页面的缓存快照。"
     ),
 )
 async def record_post_view(post_id: int, current_user: CurrentUser, db: DB):
     """记录一次已登录用户的阅读。
 
-    写口此前整族缺失：`PostViewHistory` 被周期榜（api/ranking.py 的 day/week/month 窗口）
-    与 GET /users/me/history 读取，却没有任何插入点——线上 `recent_views` 恒为 0、
-    个人中心「阅读历史」永远空。详情端点不能兼任写手：SSR 首屏是无 token 的服务端请求，
-    匿名读还走缓存分支，绝大多数阅读在那边根本没有身份。
+    SSR 首屏是匿名的缓存快照。登录用户在客户端补记阅读历史时顺带读取点赞状态，
+    不把个人信息写进公开缓存，也不额外请求文章详情。
 
     可见性按匿名视角判（`post_is_publicly_visible(post, None)`）：草稿 / 未到点的定时稿 /
     private 文章不记历史，否则作者预览会在自己的阅读历史里留下对外不存在的行。
 
-    去重靠唯一索引 (user_id, post_id)：同一用户重复阅读只刷新 `viewed_at`，
-    所以周期榜的 `recent_views` 读数是「窗口内读过这篇的登录用户数」，不是秒级 PV。
+    去重靠唯一索引 (user_id, post_id)：同一用户重复阅读只刷新 `viewed_at`。
     """
     from sqlalchemy.exc import IntegrityError
 
     from backend.models.blog import PostViewHistory
 
-    post = (await db.execute(select(Post).where(Post.id == post_id))).scalar_one_or_none()
-    if post is None or not post_is_publicly_visible(post, None):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文章不存在")
-
-    now = datetime.now(UTC)
     scope = (
         PostViewHistory.user_id == current_user.id,
         PostViewHistory.post_id == post_id,
     )
-    existing_id = await db.scalar(select(PostViewHistory.id).where(*scope))
-    if existing_id is None:
+    # 可见性、历史行和点赞状态只读一次，不拉取文章正文。
+    history = select(PostViewHistory.id).where(*scope).scalar_subquery()
+    liked = (
+        select(post_likes.c.user_id)
+        .where(post_likes.c.post_id == post_id, post_likes.c.user_id == current_user.id)
+        .exists()
+    )
+    stmt = (
+        select(Post, history.label("history_id"), liked.label("liked"), post_like_count(post_id))
+        .options(load_only(Post.status, Post.visibility, Post.published_at))
+        .where(Post.id == post_id)
+    )
+    row = (await db.execute(stmt)).one_or_none()
+    post = row.Post if row else None
+    if post is None or not post_is_publicly_visible(post, None):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文章不存在")
+
+    response = PostLikeResponse(message="已记录", liked=row.liked, likes_count=row.likes_count)
+    now = datetime.now(UTC)
+    if row.history_id is None:
         # 唯一索引挡住并发重复插入，但不能让它冒成 500：同一用户两个标签页同时打开
         # 同一篇时，后到的那条在 savepoint 里回滚后改走 UPDATE。
         try:
@@ -1820,11 +1834,11 @@ async def record_post_view(post_id: int, current_user: CurrentUser, db: DB):
                         user_id=current_user.id, post_id=post_id, viewed_at=now
                     )
                 )
-            return BaseResponse(message="已记录")
+            return response
         except IntegrityError:
             pass
     await db.execute(update(PostViewHistory).where(*scope).values(viewed_at=now))
-    return BaseResponse(message="已记录")
+    return response
 
 
 # ==================== 分类接口 ====================

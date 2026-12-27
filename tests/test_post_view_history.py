@@ -65,6 +65,8 @@ class TestViewHistoryWriter:
         resp = await client.post(f"/api/blog/posts/{post.id}/view", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         assert resp.json()["success"] is True
+        assert resp.json()["liked"] is False
+        assert resp.json()["likes_count"] == 0
 
         rows = await _history_rows(db_session, test_user.id, post.id)
         assert len(rows) == 1

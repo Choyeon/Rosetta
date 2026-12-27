@@ -333,7 +333,6 @@ const safeRedirect = (raw: unknown): string => {
   return raw
 }
 
-// ── Bing 每日壁纸：复用已验证可用的 useBingWallpaper（后端代理→直连→Unsplash 三重兜底）
 const wallpaper = useBingWallpaper()
 
 // 首次进入拉取（ssr:false，客户端拉即可）
@@ -341,11 +340,7 @@ onMounted(async () => {
   // 先确定主题归属与站点配置：极简激活、或站长关掉 Bing 壁纸时都跳过拉取
   await site.ensureLoaded()
   if (!isMinimalAuth.value && bingWallpaperEnabled.value) {
-    try {
-      await wallpaper.fetchWallpapers()
-    } catch {
-      /* composable 内部已经做了兜底 */
-    }
+    await wallpaper.fetchWallpapers()
   }
 
   // 登录态检查

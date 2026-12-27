@@ -117,13 +117,12 @@ class TestCommentTableFields:
     """C-R1 ~ C-R5 表格字段 + 回复链显示"""
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("logged_in", [False, True], ids=["guest-qq", "member-github"])
     async def test_c_r1_qq_github_markers_exist(
-        self, client: AsyncClient, staff_headers: dict, test_post, test_user
+        self, client: AsyncClient, staff_headers: dict, test_post, auth_headers, logged_in
     ):
         """C-R1: 匿名 QQ 评论 + 登录用户 GitHub 评论 — 返回 qq/github/resolved_avatar_url 字段齐全"""
 
-        # 绕过 client 直接通过 db_session override 注入评论（避免再找 create comment API）
-        # 使用 httpx 调用 public POST /api/posts/{id}/comments 匿名接口更真实
         anon_body = {
             "author_name": "匿名QQ人",
             "author_email": "anonqq@t.com",
@@ -133,46 +132,31 @@ class TestCommentTableFields:
             "github": None,
             "avatar_source": "qq",
         }
-        r1 = await client.post(f"/api/posts/{test_post.id}/comments", json=anon_body)
-        assert r1.status_code in (200, 201), f"匿名评论接口: {r1.text}"
-
-        # 登录用户写 GitHub 评论
-        auth_r = await client.post(
-            "/api/users/login",
-            json={"username": test_user.username, "password": "Testpass123"},
-        )
-        token = auth_r.json()["access_token"]
-        h = {"Authorization": f"Bearer {token}"}
-        await client.post(
+        member_body = {
+            "content": "登录用户带GitHub评论",
+            "github": "sample-reader",
+            "avatar_source": "github",
+        }
+        # 两个独立用例避免同一篇文章的连续提交触发 30 秒频控。
+        body = member_body if logged_in else anon_body
+        created = await client.post(
             f"/api/posts/{test_post.id}/comments",
-            headers=h,
-            json={"content": "登录用户带GitHub评论"},
+            headers=auth_headers if logged_in else {},
+            json=body,
         )
-        # 先给 test_user 写入 github 字段，让 resolver 能找到
-        from backend.main import create_application
+        assert created.status_code == 201, created.text
 
-        # 用测试数据库直接更新 test_user 的 github
-        async def _get_sess():
-
-            # client fixture 里 override 的 db_session 需要拿出来：直接用 override getter
-            create_application()  # noqa: F841
-            # 直接用 conftest client 依赖的 session 不在这，跳过这个测试里手动刷库，
-            # 改为在 fixture 里已经设置 user_with_qq_github 了
-            yield None
-
-        # 断言：后台列表返回 qq/github 字段存在（不 NPE）
         list_r = await client.get(
             "/api/admin/comments",
             headers=staff_headers,
-            params={"keyword": "匿名QQ人", "page_size": 50},
+            params={"keyword": body["content"]},
         )
         assert list_r.status_code == 200
-        items = list_r.json()["items"]
-        if items:
-            c = items[0]
-            # 这些字段 Phase 4 schema 要求必须有
-            assert "qq" in c and "github" in c and "resolved_avatar_url" in c
-            assert c["qq"] == "123456"
+        (comment,) = list_r.json()["items"]
+        assert comment["id"] == created.json()["id"]
+        assert comment["qq"] == body.get("qq")
+        assert comment["github"] == body.get("github")
+        assert comment["resolved_avatar_url"]
 
     @pytest.mark.asyncio
     async def test_c_r3_reply_chain_parent_ref(

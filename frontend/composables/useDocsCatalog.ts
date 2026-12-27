@@ -30,7 +30,6 @@ export interface DocsDocData {
   language: string
 }
 
-const _CATALOG_KEY = 'rosetta:docs:catalog'
 const DOC_CACHE_TTL_MS = 5 * 60 * 1000 // 5 分钟；文档几乎不变，避免重复请求
 
 let _catalogPromise: Promise<DocsCatalogData> | null = null

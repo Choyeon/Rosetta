@@ -2298,7 +2298,6 @@ async def _compress_original_image(image: Any, filepath: Path, ext: str) -> Any 
 BING_API_URL = "https://www.bing.com/HPImageArchive.aspx"
 BING_WALLPAPER_CACHE_TTL = 3600 * 12  # 12 小时
 
-_bing_fallback_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _bing_last_success: list[dict[str, Any]] | None = None
 _bing_last_success_at: float = 0.0
 BING_FALLBACK_TTL = 3600 * 24  # 24 小时

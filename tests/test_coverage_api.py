@@ -346,25 +346,6 @@ async def test_like_comment_404_and_success(client, test_post, make_comments, db
 # ================================================================
 # 4. users.py：/logout、/me、/me/password、/me/change-password、/me/preferences 等
 # ================================================================
-def _login_header(client, username, password):
-    """同步获取登录后 access token，再返回 Authorization: Bearer"""
-    import asyncio
-
-    async def _do():
-        r = await client.post(
-            "/api/users/login",
-            data={"username": username, "password": password},
-            follow_redirects=True,
-        )
-        if r.status_code != 200:
-            return None
-        body = r.json()
-        tok = body.get("access_token") or body.get("data", {}).get("access_token")
-        return {"Authorization": f"Bearer {tok}"} if tok else None
-
-    return asyncio.get_event_loop().run_until_complete(_do())
-
-
 @pytest.mark.asyncio
 async def test_logout_with_or_without_token(client, auth_headers):
     r_logged = await client.post("/api/users/logout", headers=auth_headers, follow_redirects=True)

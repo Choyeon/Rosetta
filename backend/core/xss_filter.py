@@ -84,9 +84,6 @@ def _escape_attrs(attrs_chunk: str) -> str:
     return attrs_chunk
 
 
-_ROUGH_STRIP_RE = None  # 旧字段，已被 _escape_dangerous_tag_names 语义替代
-
-
 def _rough_strip(text: str) -> str:
     """兼容旧调用：不再整段删除，改为转义危险标签。"""
     return _escape_dangerous_tag_names(text)

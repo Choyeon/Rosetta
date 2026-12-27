@@ -467,7 +467,6 @@ function deriveUsername(email: string, nickname: string): string {
   return ''
 }
 
-// ── Bing 每日壁纸：复用已验证可用的 useBingWallpaper（后端代理→直连→Unsplash 三重兜底）
 const wallpaper = useBingWallpaper()
 
 // 首次进入拉取（ssr:false，客户端拉即可）
@@ -477,11 +476,7 @@ onMounted(async () => {
   // 先取站点配置（含主题归属与 Bing 壁纸开关）：极简分支或站长关闭壁纸时都跳过拉取
   await site.ensureLoaded()
   if (!isMinimalAuth.value && bingWallpaperEnabled.value) {
-    try {
-      await wallpaper.fetchWallpapers()
-    } catch {
-      /* composable 内部已经做了兜底 */
-    }
+    await wallpaper.fetchWallpapers()
   }
 
   // 登录态检查：已登录则直接跳回后台

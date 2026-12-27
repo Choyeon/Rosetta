@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from pathlib import Path
 from typing import Final
 
@@ -62,8 +61,6 @@ DOC_CATALOG: Final[list[dict]] = [
 ]
 
 _KNOWN_SLUGS: Final[set[str]] = {row["slug"] for row in DOC_CATALOG}
-
-_SLUG_RE = re.compile(r"^[a-z][a-z0-9\-]{1,63}$")
 
 
 def _title_from_markdown(text: str, fallback: str) -> str:

@@ -1094,6 +1094,13 @@ class BatchPostStatusResponse(BaseResponse):
     data: dict[str, int]
 
 
+class PostLikeResponse(BaseResponse):
+    """当前用户的点赞状态与文章总点赞数，仅用于登录态响应。"""
+
+    liked: bool
+    likes_count: int
+
+
 class PostResponse(BaseModel):
     """文章响应模型"""
 

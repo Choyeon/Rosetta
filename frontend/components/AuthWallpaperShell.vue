@@ -18,6 +18,7 @@ const {
   loading: wallpaperLoading,
   currentIdx,
   currentImage,
+  currentThumbUrl,
   fetchWallpapers,
   selectDay,
   getBingOfficialLink
@@ -33,38 +34,17 @@ const wallpaperUrl = computed(() => {
   return img.uhdUrl || img.fullUrl || ''
 })
 
-// 版权胶囊优先使用 Bing 缩略图，加载失败时回退站点图标。
-const currentThumbUrl = computed(() => {
-  const img = currentImage.value
-  if (!img) return ''
-  if (img.urlbase) return `https://www.bing.com${img.urlbase}_150x150.jpg`
-  // Unsplash/Picsum 等源：缩宽度
-  let u = img.fullUrl || img.uhdUrl || (img as unknown as { url?: string }).url
-  if (!u) return ''
-  if (u.includes('w=')) u = u.replace(/w=\d+/, 'w=320')
-  else if (u.includes('unsplash') || u.includes('picsum')) u += (u.includes('?') ? '&' : '?') + 'w=320&q=60'
-  return u
-})
-
 // 背景由 CSS 按 URL 直接加载。切图时只需恢复缩略图的错误状态。
 watch(wallpaperUrl, () => {
   thumbError.value = false
 })
-
-async function handleReloadWallpaper() {
-  try {
-    await fetchWallpapers()
-  } catch {
-    // 刷新失败时保留现有壁纸或深色背景。
-  }
-}
 </script>
 
 <template>
   <div
     class="relative isolate flex min-h-svh flex-col overflow-hidden font-sans antialiased"
   >
-    <!-- 背景：整屏 Bing 每日壁纸（Bing/Unsplash 失败时后面的渐变兜底自动可见） -->
+    <!-- 背景：整屏 Bing 每日壁纸（加载失败时后面的渐变兜底自动可见） -->
     <!-- 壁纸没取到时露出的兜底渐变：三段必须都是不透明且够深的色。alpha 色标会透出 --background，
          亮色模式等于把白字压在白底上；直接用 --primary 则在暗色模式是一档亮天青（#33BEFF），
          白字压上去只有 2.11:1。这一层的文字全是白色的，所以中间色标走恒深的 --primary-deep。 -->
@@ -262,7 +242,7 @@ async function handleReloadWallpaper() {
           class="inline-flex min-h-10 sm:min-h-9 items-center gap-1.5 rounded-full text-white/85 hover:bg-white/15 px-2.5 py-1 text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           :disabled="wallpaperLoading"
           :title="t('auth.refreshWallpaper', '刷新当前壁纸')"
-          @click="handleReloadWallpaper"
+          @click="fetchWallpapers"
         >
           <RefreshCw
             class="size-3.5"

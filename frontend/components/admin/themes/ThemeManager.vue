@@ -11,6 +11,7 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import type { Component } from 'vue'
 import { toast } from 'vue-sonner'
 import { apiFetch } from '~~/composables/useApi'
+import { useExtensionInstallForm } from '~~/composables/useExtensionInstallForm'
 import {
   bustThemeAssetCache,
   KNOWN_ROSETTA_THEMES,
@@ -474,37 +475,11 @@ function previewTheme(theme: Theme) {
 }
 
 // ===== 安装新主题：四来源（local / remote / upload / market）=====
-const installOpen = ref(false)
-const installSource = ref<'local' | 'remote' | 'upload' | 'market'>('local')
-const installBusy = ref(false)
-const installLocalSlug = ref('')
-const installRemoteUrl = ref('')
-const installRemoteChecksum = ref('')
-const installFile = ref<File | null>(null)
-const installError = ref('')
-
-function openInstall() {
-  installSource.value = 'local'
-  installLocalSlug.value = ''
-  installRemoteUrl.value = ''
-  installRemoteChecksum.value = ''
-  installFile.value = null
-  installError.value = ''
-  installOpen.value = true
-}
-
-function onInstallSourceChange(v: unknown) {
-  const s = String(v ?? 'local')
-  installSource.value = s === 'remote' || s === 'upload' || s === 'market' ? s : 'local'
-  installError.value = ''
-  if (installSource.value === 'market' && !marketLoaded.value) void loadMarket()
-}
-
-function onInstallFileChange(e: Event) {
-  const input = e.target as HTMLInputElement
-  installFile.value = input.files?.[0] ?? null
-  installError.value = ''
-}
+const {
+  installOpen, installSource, installBusy, installError, installLocalSlug,
+  installRemoteUrl, installRemoteChecksum, installFile, marketLoaded,
+  openInstall, onInstallSourceChange, onInstallFileChange
+} = useExtensionInstallForm(loadMarket)
 
 async function submitInstall() {
   installError.value = ''
@@ -560,7 +535,6 @@ interface MarketItem {
 }
 const marketItems = ref<MarketItem[]>([])
 const marketLoading = ref(false)
-const marketLoaded = ref(false)
 const marketBusySlug = ref('')
 const installedSlugs = computed(() => new Set(themes.value.map(x => String(x.slug))))
 

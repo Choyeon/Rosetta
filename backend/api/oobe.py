@@ -257,7 +257,6 @@ _STREAM_MAX_IDLE_PINGS = 40
 # R1-U2: 安装幂等性 —— 单 worker 内禁止并发重入一键安装，
 # 避免 OOBE 标记文件写入前两个请求交错进入导致双写 admin/重复 mock 数据。
 _INSTALL_LOCK = asyncio.Lock()
-_INSTALL_LOCK_ACQUIRED = False
 
 
 def _append_progress(evt: dict):
@@ -1695,12 +1694,7 @@ async def oobe_install(req: CombinedInstallRequest):
         raise WeakPasswordException("；".join(pw_errors))
 
     # R1-U2: 第二层：进程级 asyncio.Lock（单 worker 串行化，避免两请求都过第一层后交错）
-    global _INSTALL_LOCK_ACQUIRED
-    acquired = False
-    try:
-        await _INSTALL_LOCK.acquire()
-        acquired = True
-        _INSTALL_LOCK_ACQUIRED = True
+    async with _INSTALL_LOCK:
         # R1-U2: 第三层：拿到锁后立即二次检查（若第一个持锁请求刚完成，第二个直接 409）
         if is_oobe_complete():
             raise OOBEAlreadyCompletedException()
@@ -1721,10 +1715,6 @@ async def oobe_install(req: CombinedInstallRequest):
         except Exception as e:
             logger.error(f"安装失败: {e}\n{traceback.format_exc()}")
             raise HTTPException(status_code=500, detail=f"安装失败: {e}")
-    finally:
-        if acquired:
-            _INSTALL_LOCK_ACQUIRED = False
-            _INSTALL_LOCK.release()
 
     return {
         "success": True,

@@ -524,6 +524,7 @@
                 size="sm"
                 class="group transition-colors hover:border-primary/50 hover:text-primary"
                 :disabled="submittingLike"
+                :aria-pressed="likedByMe"
                 @click="handleLikePost"
               >
                 <ThumbsUp
@@ -1075,6 +1076,7 @@ import { stripDuplicateTitleHeading } from '~~/lib/markdown'
 import { annotateHeadings, type TocHeading } from '~~/lib/toc'
 import { useAuthStore } from '~~/stores/auth'
 import { useComments } from '~~/composables/useComments'
+import { usePostLikes } from '~~/composables/usePostLikes'
 import { usePolls, type Poll } from '~~/composables/usePolls'
 import { isContentMissing, useContentStatus } from '~~/composables/useContentStatus'
 import { Marked } from 'marked'
@@ -1196,6 +1198,7 @@ interface PostDetail {
   source_url?: string | null
   views?: number
   views_count?: number
+  likes_count?: number
   /** 预计阅读分钟数：后端持久化列（写入时按正文算好），列表卡片与本页共用同一个数。 */
   reading_time?: number | null
   author?: {
@@ -1345,9 +1348,6 @@ const POLL_CARD_LIMIT = 3
 const activePolls = ref<Poll[]>([])
 const pollsFromClient = ref(false)
 const pollsAPI = usePolls()
-const likeCount = ref<number>(0)
-const likedByMe = ref<boolean>(false)
-const submittingLike = ref<boolean>(false)
 
 // ===== 收藏 =====
 // 后端 POST /favorites 对重复收藏回 400（不是 toggle），所以按钮必须先拿到状态：
@@ -1469,18 +1469,6 @@ async function fetchPollRows(pid: number | string | null): Promise<Poll[]> {
   } catch {
     return EMPTY_POLL_ROWS
   }
-}
-
-async function loadLikeAndFavoriteState(pid: number | string | null | undefined) {
-  if (!pid) {
-    likeCount.value = 0
-    likedByMe.value = false
-    favorited.value = false
-    return
-  }
-  // 上下篇与相关推荐现在随正文同批取（见 PostDetailPayload），这里只剩收藏态：
-  // 它读的是只有客户端才回填的 token，SSR 期取不到，不能并进那次取数。
-  await loadFavoriteState(pid)
 }
 
 const slug = computed(() => route.params.slug as string)
@@ -1643,9 +1631,8 @@ const { data: postData, pending: loadingPost, error: fetchError, refresh: refres
       watch: [postSlug, locale]
     }
   )
-// 同步暴露给其他页面/组件（如 related articles）使用
-const _postFetchKey = computed(() => `post:detail:${postSlug.value}:${postFetchLocaleStr.value}`)
 const post = computed(() => postData.value?.detail ?? null)
+const { likeCount, likedByMe, submittingLike, handleLikePost, applyLikeSnapshot, resetLikeState } = usePostLikes(post)
 /** 上下篇/相关推荐的真值来源就是上面那次取数的载荷，页面侧不再有「客户端补取后写 ref」的分支。 */
 const adjacent = computed(() => postData.value?.adjacent ?? EMPTY_ADJACENT)
 const similarPosts = computed(() => postData.value?.similar ?? [])
@@ -1758,11 +1745,6 @@ if (_hydrationTitleSeed) ssrPostTitle.value = _hydrationTitleSeed
 watch(post, (next) => {
   const nt = pickLocalized(next?.title)
   if (nt) ssrPostTitle.value = nt
-  // 同步点赞计数初始值（不伪造；后端没返回就保持 0，UI 仍不显示占位数字）
-  const nxt = (next ?? {}) as Record<string, unknown>
-  if (next && typeof nxt.like_count === 'number') likeCount.value = nxt.like_count
-  else if (next && typeof nxt.likes === 'number') likeCount.value = nxt.likes
-  else if (next && typeof nxt.likes_count === 'number') likeCount.value = nxt.likes_count
 }, { immediate: true })
 
 // 主题 Customizer 开关：layouts/default.vue 已 await ft.ensureLoaded()，
@@ -2343,23 +2325,29 @@ function setClientPolls(rows: Poll[]) {
  * 阅读历史写口：详情接口在 SSR 首屏是匿名请求（token 只在 localStorage，
  * 服务端看不到身份），因此历史只能由此处在登录态下补记一次。
  * 后端 POST /blog/posts/{id}/view 对 (user_id, post_id) 唯一索引做 upsert，
- * 同一篇重复打开只刷新 viewed_at——这是周期榜 recent_views 与
- * 个人中心「阅读历史」唯一的数据源。
+ * 同一篇重复打开只刷新 viewed_at，同时带回登录用户的最新点赞状态。
  */
 const recordedViewKey = ref('')
 async function recordReadHistory() {
   if (!import.meta.client) return
-  const id = post.value?.id
-  if (!id || !authStore.isAuthenticated) return
+  if (!authStore.isAuthenticated) {
+    recordedViewKey.value = ''
+    resetLikeState()
+    return
+  }
+  const article = post.value
+  if (!article?.id) return
+  const id = article.id
   const key = `${postSlug.value}:${id}`
   if (recordedViewKey.value === key) return
   recordedViewKey.value = key
   try {
     // silentToast：后台补记失败不该打断阅读，也不与页面其它错误提示抢屏
-    await apiFetch(`/blog/posts/${id}/view`, { method: 'POST', silentToast: true })
+    const snapshot = await apiFetch(`/blog/posts/${id}/view`, { method: 'POST', silentToast: true })
+    if (recordedViewKey.value === key) applyLikeSnapshot(article, snapshot)
   } catch {
     // 失败不占去重位：登录态恢复（initialize 挂 app:mounted 之后）时那条 watch 还能补上
-    recordedViewKey.value = ''
+    if (recordedViewKey.value === key) recordedViewKey.value = ''
   }
 }
 
@@ -2414,7 +2402,7 @@ onMounted(async () => {
   // （上下篇与相关推荐已在 SSR 载荷里，不再由这里补取）
   await Promise.all([
     loadCommentsForCurrentPost(),
-    loadLikeAndFavoriteState(post.value?.id),
+    loadFavoriteState(post.value?.id),
     rebuildTOC(),
     recordReadHistory(),
     pollsPromise
@@ -2435,7 +2423,7 @@ watch(needPassword, async (locked, prev) => {
 onActivated(async () => {
   await Promise.all([
     loadCommentsForCurrentPost(),
-    loadLikeAndFavoriteState(post.value?.id),
+    loadFavoriteState(post.value?.id),
     recordReadHistory()
   ])
 })
@@ -2459,7 +2447,7 @@ const reloadActivePolls = async () => {
 watch([slug, locale, () => post.value?.id], async () => {
   await Promise.all([
     loadCommentsForCurrentPost(),
-    loadLikeAndFavoriteState(post.value?.id),
+    loadFavoriteState(post.value?.id),
     reloadActivePolls(),
     recordReadHistory()
   ])
@@ -2625,35 +2613,5 @@ const replyTargetName = computed(() => {
 })
 const cancelReply = () => {
   replyingTo.value = null
-}
-
-// 文章点赞：POST /api/blog/posts/{post_id}/like（后端对匿名也计数；失败由 apiFetch 统一 toast）
-const handleLikePost = async () => {
-  if (!post.value?.id || submittingLike.value) return
-  submittingLike.value = true
-  try {
-    const raw = await apiFetch<{ success: boolean, data?: { liked?: boolean, like_count?: number, likes?: number } }>(
-      `/blog/posts/${post.value.id}/like`,
-      { method: 'POST' }
-    )
-    type LikePayload = { liked?: boolean, like_count?: number, likes?: number }
-    const extractLikePayload = (r: unknown): LikePayload => {
-      if (!r || typeof r !== 'object') return {}
-      const obj = r as Record<string, unknown>
-      if ('data' in obj && obj.data && typeof obj.data === 'object') {
-        return obj.data as LikePayload
-      }
-      return obj as LikePayload
-    }
-    const payload = extractLikePayload(raw)
-    if (typeof payload.like_count === 'number') likeCount.value = payload.like_count
-    else if (typeof payload.likes === 'number') likeCount.value = payload.likes
-    else likeCount.value = Math.max(0, likeCount.value + (likedByMe.value ? -1 : 1))
-    likedByMe.value = typeof payload.liked === 'boolean' ? payload.liked : !likedByMe.value
-  } catch {
-    // 错误 toast 已由 apiFetch 统一处理，这里仅防止未捕获拒绝
-  } finally {
-    submittingLike.value = false
-  }
 }
 </script>

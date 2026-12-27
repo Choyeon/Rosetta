@@ -226,16 +226,11 @@ async def test_send_once_reports_5xx_as_error(monkeypatch):
 async def test_send_once_blocks_unsafe_target(monkeypatch):
     from backend.core.net_guard import UnsafeTargetError
 
-    async def _raise(_url):
+    async def reject_target(_url):
         raise UnsafeTargetError("private address")
 
-    # _validate_webhook_url 抛 HTTPException 是既有约定（创建/更新路径复用同一护栏）
-    from fastapi import HTTPException
-
-    async def _raise_http(_url):
-        raise HTTPException(status_code=400, detail="private address")
-
-    monkeypatch.setattr(wh, "_validate_webhook_url", _raise_http)
+    monkeypatch.setattr(wh.settings, "webhook_allow_private_targets", False)
+    monkeypatch.setattr(wh, "assert_public_http_url", reject_target)
     client = _FakeClient()
 
     code, _text, error = await wh._send_once(
@@ -245,7 +240,6 @@ async def test_send_once_blocks_unsafe_target(monkeypatch):
     assert code is None
     assert error and "blocked" in error
     assert client.calls == []
-    assert UnsafeTargetError is not None  # 护栏异常类型仍被模块使用
 
 
 @pytest.mark.asyncio

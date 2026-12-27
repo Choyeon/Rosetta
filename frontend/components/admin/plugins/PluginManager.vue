@@ -11,6 +11,7 @@ import { ref, reactive, computed, onMounted, watch } from 'vue'
 import type { Component } from 'vue'
 import { toast } from 'vue-sonner'
 import { apiFetch } from '~~/composables/useApi'
+import { useExtensionInstallForm } from '~~/composables/useExtensionInstallForm'
 import { extractApiErrorMessage } from '~~/lib/utils'
 import {
   Search,
@@ -459,37 +460,11 @@ async function upgradeSingle(slug: string) {
 // apiFetch 统一 toast，同时在弹窗内联保留错误文本便于对照重试。
 // local → {slug}；remote → {remote:{url,checksum_sha256?}}；upload → multipart file；
 // market → 只读索引列表 + POST /market/{slug}/install（独立动作，不走 submitInstall）。
-const installOpen = ref(false)
-const installSource = ref<'local' | 'remote' | 'upload' | 'market'>('local')
-const installBusy = ref(false)
-const installLocalSlug = ref('')
-const installRemoteUrl = ref('')
-const installRemoteChecksum = ref('')
-const installFile = ref<File | null>(null)
-const installError = ref('')
-
-function openInstall() {
-  installSource.value = 'local'
-  installLocalSlug.value = ''
-  installRemoteUrl.value = ''
-  installRemoteChecksum.value = ''
-  installFile.value = null
-  installError.value = ''
-  installOpen.value = true
-}
-
-function onInstallSourceChange(v: unknown) {
-  const s = String(v ?? 'local')
-  installSource.value = s === 'remote' || s === 'upload' || s === 'market' ? s : 'local'
-  installError.value = ''
-  if (installSource.value === 'market' && !marketLoaded.value) void loadMarket()
-}
-
-function onInstallFileChange(e: Event) {
-  const input = e.target as HTMLInputElement
-  installFile.value = input.files?.[0] ?? null
-  installError.value = ''
-}
+const {
+  installOpen, installSource, installBusy, installError, installLocalSlug,
+  installRemoteUrl, installRemoteChecksum, installFile, marketLoaded,
+  openInstall, onInstallSourceChange, onInstallFileChange
+} = useExtensionInstallForm(loadMarket)
 
 async function submitInstall() {
   installError.value = ''
@@ -545,7 +520,6 @@ interface MarketItem {
 }
 const marketItems = ref<MarketItem[]>([])
 const marketLoading = ref(false)
-const marketLoaded = ref(false)
 /** 市场索引加载失败的内联错误：不得把失败渲染成「市场暂无可安装条目」的正常空态 */
 const marketError = ref('')
 const marketBusySlug = ref('')

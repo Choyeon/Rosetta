@@ -183,6 +183,47 @@ async def test_equal_scores_keep_post_order_across_query_plans(db_session, test_
     assert recommended["items"] == posts[:3]
 
 
+async def test_similar_scores_candidates_with_bounded_queries(db_session, test_post, test_tag):
+    """同标签和同分类都能入选，候选打分走有上限的批量查询，最终卡片带齐关系。"""
+    from backend.models.blog import Post, post_tags
+    from backend.services.recommendation import RecommendationService
+
+    anchor_id = test_post.id
+    await db_session.execute(post_tags.insert().values(post_id=anchor_id, tag_id=test_tag.id))
+    db_session.add_all(
+        Post(
+            title=test_post.title if i < 2 else {"zh": "其它主题"},
+            content=test_post.content if i < 2 else {"zh": "无关内容"},
+            excerpt=test_post.excerpt if i < 2 else None,
+            slug=f"candidate-{i}",
+            author_id=test_post.author_id,
+            category_id=None if i == 0 else test_post.category_id,
+            tags=[test_tag] if i == 0 else [],
+            status="published",
+        )
+        for i in range(40)
+    )
+    await db_session.flush()
+    db_session.expunge_all()
+    loaded = []
+
+    def count_posts(session, instance):
+        if isinstance(instance, Post):
+            loaded.append(instance.id)
+
+    event.listen(db_session.sync_session, "loaded_as_persistent", count_posts)
+    try:
+        with _statements(db_session) as queries:
+            cards = await RecommendationService(db_session).get_similar_posts(anchor_id, limit=2)
+    finally:
+        event.remove(db_session.sync_session, "loaded_as_persistent", count_posts)
+    assert [p.slug for p in cards] == ["candidate-0", "candidate-1"]
+    assert cards[0].tags[0].slug == "python" and cards[1].category is not None
+    assert cards[0].author.username == "testuser"
+    assert set(p.id for p in cards).issubset(set(loaded))
+    assert len(queries) <= 6
+
+
 async def test_ranked_posts_keep_live_counts_and_flags(client, db_session, test_post, staff_user):
     """热榜和推荐即使命中 id 缓存也读取实时计数，点赞与评论不能相乘。"""
     from backend.models.blog import Comment, Post, post_likes
@@ -267,6 +308,54 @@ async def test_my_likes_filters_by_reader_but_counts_all_likes(
     (item,) = body["items"]
     assert (item["id"], item["likes_count"], item["comments_count"]) == (test_post.id, 2, 1)
     assert sum("FROM post_likes" in sql or "FROM comments" in sql for sql in queries) == 2
+
+
+async def test_toggle_like_only_touches_current_reader(
+    db_session, test_post, test_user, staff_user
+):
+    """首次点击也可能是取消。保留其他读者的点赞，不能为切换状态加载正文或用户列表。"""
+    from backend.api.blog import toggle_like
+    from backend.models.blog import Post, post_likes
+
+    await db_session.execute(
+        post_likes.insert(),
+        [{"post_id": test_post.id, "user_id": u.id} for u in (test_user, staff_user)],
+    )
+    test_post.hot_score = 12
+    await db_session.flush()
+    db_session.autoflush = False
+    for liked, score in ((False, 7), (True, 12)):
+        with _statements(db_session) as queries:
+            response = await toggle_like(test_post.id, test_user, db_session)
+        assert len(queries) <= 5
+        assert all("users." not in sql and "posts.content" not in sql for sql in queries)
+        assert response.liked is liked
+        assert response.likes_count == (2 if liked else 1)
+        readers = await db_session.scalars(
+            select(post_likes.c.user_id).where(post_likes.c.post_id == test_post.id)
+        )
+        assert set(readers) == ({staff_user.id, test_user.id} if liked else {staff_user.id})
+        assert (
+            await db_session.scalar(select(Post.hot_score).where(Post.id == test_post.id)) == score
+        )
+
+
+async def test_view_reads_like_state_without_loading_content(
+    db_session, test_post, test_user, staff_user
+):
+    """首次及再次补记只需一条 SELECT，个人状态与其他读者的点赞隔离。"""
+    from backend.api.blog import record_post_view
+    from backend.models.blog import post_likes
+
+    for reader, expected in ((staff_user, (False, 1)), (test_user, (True, 2))):
+        await db_session.execute(
+            post_likes.insert().values(post_id=test_post.id, user_id=reader.id)
+        )
+        with _statements(db_session) as queries:
+            result = await record_post_view(test_post.id, test_user, db_session)
+        assert (result.liked, result.likes_count) == expected
+        assert sum(sql.startswith("SELECT") for sql in queries) == 1
+        assert all("posts.content" not in sql for sql in queries)
 
 
 async def test_post_repository_fetches_current_stats_without_followup_counts(db_session, test_post):
