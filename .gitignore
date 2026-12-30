@@ -1,138 +1,49 @@
-# =======================================================
-# Rosetta — Git Ignore
-# =======================================================
+# Cargo and generated browser bindings. Keep Cargo.lock for the application.
+/target/
+/dist/
+/crates/web/assets/pkg/
+**/*.rs.bk
+*.profraw
+*.profdata
 
-# --- Python cache & build ---
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-*.egg-info/
-*.egg
-build/
-dist/
-*.manifest
-*.spec
-
-# --- Virtual environment ---
-.venv/
-venv/
-ENV/
-/lib/
-/lib64/
-
-# --- Test / coverage ---
-.pytest_cache/
-.pytest-*/
-.covfresh/
-.coverage
-.coverage.*
-htmlcov/
-coverage.xml
-*.cover
-.hypothesis/
-.tox/
-.nox/
-
-# --- Python tool caches ---
-.ruff_cache/
-.mypy_cache/
-.pyre/
-.pytype/
-
-# --- Database (runtime state) ---
-*.sqlite3*
+# State belongs outside the checkout.
+/data/
+/media/
+/backups/
+/logs/
 *.db
 *.db-*
-rosetta.db
-rosetta.json
-.oobe_complete
-.oobe_state.json
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.dump
+*.bak
+*.log
+*.pid
 
-# --- Environment & secrets ---
+# Machine-specific configuration, TLS material and secrets.
 .env
 .env.*
+*.env
+*.env.*
 !.env.example
-.secrets/
+!*.env.example
 *.pem
 *.key
+*.pfx
+*.p12
+*.jks
+/secrets/
 
-# --- Node / Frontend ---
-node_modules/
-frontend/node_modules/
-.pnpm-store/
-.pnpm-store*/
-.npm-cache/
-.pnpm-home/
-
-frontend/.nuxt/
-frontend/.output/
-frontend/.cache/
-frontend/.pnpm-store*/
-frontend/.eslintcache
-frontend/.dev_server.log
-
-# --- Logs ---
-*.log
-*.log.*
-logs/
-npm-debug.log*
-pnpm-debug.log*
-
-# --- OS ---
+# Editor, OS and local assistant state.
+/.aoci/
+/aoci*.txt
+/.workbuddy/
+/.idea/
+/.vscode/
+*.swp
+*.swo
 .DS_Store
 Thumbs.db
 Desktop.ini
-
-# --- IDE ---
-.idea/
-.vscode/
-*.swp
-*.swo
-*.sublime-workspace
-.settings/
-
-# --- Media & uploads (runtime generated) ---
-# 必须锚定到仓库根：不写斜杠前缀的 `media/` 会匹配任意深度的 media 目录，
-# 曾把 frontend/pages/admin/media/ 与 frontend/components/admin/media/ 这两处
-# 后台媒体页源码整体排除出版本库（克隆后 /admin/media/* 直接 404）。
-/media/
-/uploads/
-
-# --- Local tool scratch files ---
-tmp/
-temp/
-*.tmp
-*.temp
-*.bak
-*.orig
-*.local
-*.pid
-*.seed
-
-# --- Vercel / deployment ---
-.vercel/
-.wrangler/
-
-# --- AI / IDE workspace files ---
-.trae/
-.clinerules/
-.kiro/
-.workbuddy/
-.backups/
-
-# --- runtime PID dir (dev.ps1/stop.ps1) ---
-.rosetta_run/
-
-# 市场索引本地缓存（运行时自举，见 backend/core/market.py）
-backend/data/market_cache/
-
-# --- 本地暂存区：线上探针脚本（AGENTS.md 里按文件名引用，不入库） ---
-scripts_tmp/
-.env.pre-oobe-backup
-
-# --- AOCI 本地认知资产（工具生成，不入库）---
-/.aoci/
-/aoci.txt
-/aoci.meta.txt
-/aoci.code.txt

@@ -1,94 +1,43 @@
-name: CI
+name: Rust CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main]
   pull_request:
-    branches: [main, master, develop]
+    branches: [main]
 
-# 同一分支的连续推送只保留最新一次运行：前一次的结果已无意义，
-# 排队堆积反而让"CI 是否绿"的判读变慢（每次 push 都要等一轮全量）。
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: rust-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Backend tests (FastAPI + pytest)
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          # 与 Dockerfile 的 python:3.12-slim 对齐（原 3.11 与运行时不一致）
-          python-version: "3.12"
-
-      - name: Install uv
-        run: curl -LsSf https://astral.sh/uv/install.sh | sh
-
-      - name: Install backend dependencies
+      - uses: actions/checkout@v4
+      - name: Prepare Rust and WebAssembly
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          uv sync --frozen --extra dev
-
-      - name: Lint backend
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+          rustup target add wasm32-unknown-unknown
+      - name: Format and lint
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          uv run ruff check backend tests
-
-      - name: Check backend formatting
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+          cargo clippy -p rosetta-browser --target wasm32-unknown-unknown --locked -- -D warnings
+      - name: Workspace and SQLite
+        run: cargo test --workspace --all-features --locked --no-fail-fast -- --test-threads=2
+      - name: PostgreSQL on a disposable loopback cluster
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          uv run ruff format --check backend tests
-
-      - name: Run backend tests
-        env:
-          # 测试使用独立临时 SQLite，不依赖外部服务。
-          # 必须是 ENVIRONMENT（ROSETTA_ENV 从不被读取），且 Literal 只接受
-          # development/staging/production，不能写 test。
-          ENVIRONMENT: development
-        # 去掉 --no-cov：否则 pyproject 的 fail_under=45 门禁完全不执行。
-        run: uv run pytest -q
-
-  frontend:
-    name: Frontend typecheck, lint, test & build (Nuxt 4)
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v5
-        with:
-          version: 11
-
-      - name: Set up Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Nuxt types
-        run: pnpm exec nuxi prepare
-
-      - name: Type check
-        run: pnpm typecheck
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Frontend unit tests
-        run: pnpm test
-
-      - name: Frontend build
-        run: pnpm build
+          export PATH="$(pg_config --bindir):$PATH"
+          bash scripts/test-postgres.sh
+      - name: Build and smoke-test the standalone distribution
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.131 --locked
+          sh scripts/build-release.sh
+          bash scripts/smoke.sh target/release/rosetta

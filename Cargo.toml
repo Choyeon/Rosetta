@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/auth", "crates/database", "crates/web", "crates/server", "crates/browser", "crates/shared"]
+default-members = ["crates/server"]
+
+[workspace.package]
+edition = "2024"
+version = "3.0.0"
+publish = false
+
+[workspace.dependencies]
+rosetta-shared = { path = "crates/shared" }
+rosetta-auth = { path = "crates/auth" }
+rosetta-database = { path = "crates/database" }
+rosetta-web = { path = "crates/web" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
+anyhow = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = "symbols"
+
+[profile.browser]
+strip = false
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

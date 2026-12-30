@@ -1,0 +1,12 @@
+[package]
+name = "rosetta-web"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rosetta-database.workspace = true
+leptos = { version = "0.8.23", default-features = false, features = ["ssr"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+ammonia = "4"
+percent-encoding = "2"

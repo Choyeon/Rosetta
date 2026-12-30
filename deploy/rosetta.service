@@ -1,0 +1,32 @@
+[Unit]
+Description=Rosetta blog
+After=network.target
+StartLimitBurst=4
+StartLimitIntervalSec=120
+
+[Service]
+Type=simple
+User=rosetta
+Group=rosetta
+WorkingDirectory=/var/lib/rosetta
+StateDirectory=rosetta
+StateDirectoryMode=0700
+EnvironmentFile=/etc/rosetta/rosetta.env
+ExecStart=/opt/rosetta/current/rosetta
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

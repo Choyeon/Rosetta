@@ -1,0 +1,14 @@
+[package]
+name = "rosetta-auth"
+version = "3.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+rand = "0.9"
+tokio = { version = "1", features = ["rt", "sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros"] }
