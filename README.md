@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/Choyeon/Rosetta/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Choyeon/Rosetta?style=flat-square&amp;label=release&amp;color=036d9e"></a>
   <a href="https://github.com/Choyeon/Rosetta/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/Choyeon/Rosetta/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="Cargo.toml"><img alt="Rust edition 2024" src="https://img.shields.io/badge/Rust-2024-b95432?style=flat-square&amp;logo=rust"></a>
+  <a href="Cargo.toml"><img alt="Rust stable" src="https://img.shields.io/badge/Rust-stable-b95432?style=flat-square&amp;logo=rust"></a>
   <a href="crates/database"><img alt="SQLite and PostgreSQL" src="https://img.shields.io/badge/SQLite%20%2B%20PostgreSQL-285471?style=flat-square"></a>
 </p>
 
